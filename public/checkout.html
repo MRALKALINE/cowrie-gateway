@@ -127,6 +127,44 @@ button{font-family:inherit;cursor:pointer}
 .copy:hover{background:rgba(12,110,119,.2);border-color:rgba(12,110,119,.5)}
 .ussd-code{text-align:center;font-family:var(--mono);font-weight:700;font-size:24px;letter-spacing:.04em;background:rgba(12,110,119,.15);border:1px dashed rgba(12,110,119,.5);border-radius:12px;padding:18px;margin-bottom:14px;color:#8FE3EC}
 
+/* ─── Pay on this page (Accrue-style) ─── */
+.dx-sub{font-size:12.5px;color:var(--muted);margin:0 0 14px}
+.dx-lbl{font-size:13px;font-weight:700;margin:0 0 8px;color:var(--ink)}
+.dx-ways{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.dx-way{min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink-soft);font-weight:700;font-size:13.5px;padding:8px;transition:.15s}
+.dx-way:hover{border-color:rgba(12,110,119,.45)}
+.dx-way.on{border-color:var(--plum-br);background:rgba(12,110,119,.22);color:#8FE3EC;box-shadow:0 0 0 3px rgba(63,199,212,.16)}
+.dx-in{width:100%;padding:13px 14px;border-radius:12px;border:1.5px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font-family:var(--body);font-size:16px;margin-bottom:12px;outline:none;transition:.15s}
+.dx-in.mono{font-family:var(--mono);letter-spacing:.03em}
+.dx-in:focus{border-color:rgba(12,110,119,.6);box-shadow:0 0 0 4px rgba(12,110,119,.18)}
+.dx-in::placeholder{color:var(--faint)}
+.dx-go{width:100%;border:0;border-radius:999px;padding:15px 18px;font-weight:800;font-size:15.5px;color:#fff;background:linear-gradient(180deg,#22a54d,#137a34);box-shadow:0 8px 22px rgba(34,165,77,.28)}
+.dx-go:disabled{opacity:.6;cursor:default}
+.dx-ghost{width:100%;margin-top:8px;border-radius:999px;padding:12px 16px;font-weight:700;font-size:14px;color:var(--ink-soft);background:transparent;border:1.5px solid var(--line)}
+.dx-ghost:disabled{opacity:.6}
+.dx-note{font-size:12px;color:var(--muted);text-align:center;margin:10px 0 0;line-height:1.5}
+.dx-big{text-align:center;font-size:30px;font-weight:800;color:var(--gold);margin:2px 0 2px;font-family:var(--mono)}
+.dx-big-l{text-align:center;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:14px}
+.dx-to{border:1.5px solid rgba(34,165,77,.45);border-radius:14px;padding:13px;margin:0 0 12px;background:rgba(0,0,0,.22)}
+.dx-to-h{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-bottom:2px}
+.dx-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid rgba(255,255,255,.07)}
+.dx-to-h + .dx-row{border-top:0}
+.dx-rv{flex:1;min-width:0}
+.dx-rv small{display:block;color:var(--muted);font-size:11.5px;margin-bottom:2px}
+.dx-rv b{display:block;font-size:15.5px;word-break:break-word}
+.dx-row.main .dx-rv b{font-size:22px;letter-spacing:.02em;font-family:var(--mono)}
+.dx-cp{flex:none;border-radius:999px;padding:8px 14px;font-weight:800;font-size:13px;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--line);min-width:72px}
+.dx-row.main .dx-cp{background:linear-gradient(180deg,#22a54d,#137a34);border-color:transparent;color:#fff;padding:10px 16px}
+.dx-all{width:100%;border-radius:999px;padding:9px 14px;font-weight:700;font-size:13px;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);margin-top:10px}
+.dx-cp.done,.dx-all.done{background:rgba(34,165,77,.2);border-color:#22a54d;color:#7be3a0}
+.dx-steps{margin:0 0 12px;padding-left:20px;line-height:1.65;font-size:14px;color:var(--ink-soft)}
+.dx-steps b{color:var(--ink)}
+.dx-time{margin:0 0 12px;color:var(--gold);font-size:13.5px;text-align:center}
+.dx-wait{display:flex;gap:12px;align-items:center;padding:8px 0}
+.dx-spin{flex:none;width:28px;height:28px;border-radius:50%;border:3px solid rgba(34,165,77,.25);border-top-color:#22a54d;animation:spin 1s linear infinite}
+.dx-err{color:var(--coral);font-size:13px;text-align:center;margin:8px 0 0;min-height:1em}
+.dx-opt{font-size:12px;color:var(--muted);font-weight:500}
+
 /* ─── Back button ─── */
 .back{display:inline-flex;align-items:center;gap:7px;background:none;border:none;color:var(--muted);font-family:var(--mono);font-size:12px;margin-bottom:14px;transition:.15s}
 .back:hover{color:#8FE3EC}
@@ -526,7 +564,10 @@ function render(){
     /* MCASH collects the payer's name on its own page, so asking here too was
        pure friction — the field only renders for the other flows. */
     const nameField=PROVIDER==='mcash'?'':`<div class="field" style="margin-top:14px"><label>Full name</label><input id="payerName" type="text" placeholder="Name on your bank account or SIM" autocomplete="name" value="${_nv}"><div class="err" id="payerNameErr">Please enter your full name</div></div>`;
-    b.innerHTML=tabs()+nameField+formFor(S.method);
+    /* Owner-run MoMo numbers and bank accounts are paid on this page, the
+       Accrue way (directPickHtml); other methods keep their own forms. */
+    const direct=isDirectMethod(S.method);
+    b.innerHTML=tabs()+(direct?directPickHtml():nameField+formFor(S.method));
     b.querySelectorAll('.mtab').forEach(t=>t.addEventListener('click',()=>{
       S.payerName=($('#payerName')||{}).value||S.payerName;
       S.method=t.dataset.m;
@@ -534,8 +575,9 @@ function render(){
       if(S.method==='momo')S.provider='MTN';
       render();
     }));
-    bindForm();
+    if(direct) bindDirectPick(); else bindForm();
   }
+  else if(S.step==='direct_pay')renderDirectPay(b);
   else if(S.step==='approve')b.innerHTML=stateApprove();
   else if(S.step==='still_waiting'){b.innerHTML=stateStillWaiting();bindStillWaiting();}
   else if(S.step==='bank')renderBankDetails(b);
@@ -549,7 +591,193 @@ function render(){
   else if(S.step==='success')b.innerHTML=stateSuccess();
   else if(S.step==='failed')b.innerHTML=stateFailed();
 }
-function go(step){S.step=step;render();}
+function go(step){
+  dxStop();
+  S.step=step;
+  render();
+  /* The header's countdown is decoration; the Accrue-style screens show the
+     real time limit themselves, so the two never disagree. Checked after
+     render(), which is where the form settles on its method. */
+  const tm=$('#timer');
+  if(tm) tm.style.display=(S.step==='direct_pay'||(S.step==='form'&&isDirectMethod(S.method)))?'none':'';
+}
+
+/* ─── Pay on this page, the Accrue way ───
+   1. choose how you pay + the number you pay from (and your name),
+   2. the number / account to send to, each detail with its own Copy button,
+      and a time limit,
+   3. "I've sent the payment" — or Cancel, which frees the number,
+   4. "Confirming your payment…" until an admin confirms it.
+   A reload or a reopened link comes back to step 2 or 4 (S.charge.direct). */
+const DX={way:'',number:'',name:'',err:'',tick:null,poll:null};
+const WAY_LABEL={MTN:'MTN MoMo',Telecel:'Telecel Cash',AirtelTigo:'AirtelTigo Money','Bank transfer':'Bank transfer'};
+const wayLabel=w=>WAY_LABEL[w]||w;
+const isDirectMethod=m=>m==='momosend'||m==='transfer';
+function dxWays(){ return ccy()==='NGN' ? ['Bank transfer'] : (S.momoNetworks||[]); }
+function dxStop(){ clearInterval(DX.tick); clearInterval(DX.poll); DX.tick=DX.poll=null; }
+function setHead(){
+  $('#amtLbl').textContent='Pay '+merchantName();
+  $('#amtV').textContent=fmt(amount(),ccy());
+  renderAmountBreakdown();
+}
+
+function directPickHtml(){
+  const ways=dxWays();
+  if(!ways.length) return `<div class="dx-err">No way to pay is available right now. Please try again shortly.</div>`;
+  if(!ways.includes(DX.way)) DX.way=ways[0];
+  const bank=ccy()==='NGN';
+  return `
+    <p class="dx-sub">${bank?'Bank transfer':'Mobile Money'}, right here on this page · confirmed as soon as it arrives</p>
+    ${ngnCaution()}
+    <div class="dx-lbl">Choose how you pay</div>
+    <div class="dx-ways" role="radiogroup">${ways.map(w=>`<button type="button" class="dx-way${w===DX.way?' on':''}" data-way="${esc(w)}" role="radio" aria-checked="${w===DX.way}">${esc(wayLabel(w))}</button>`).join('')}</div>
+    <label class="dx-lbl" for="dxNum" style="display:block">${bank?'The account number you will pay from':'Your '+esc(wayLabel(DX.way))+' number'}</label>
+    <input class="dx-in mono" id="dxNum" inputmode="numeric" maxlength="${bank?10:13}" autocomplete="${bank?'off':'tel'}" placeholder="${bank?'10-digit account number':'e.g. 024 123 4567'}" value="${esc(DX.number)}">
+    <label class="dx-lbl" for="dxName" style="display:block">${bank?'Name on that bank account':'Name registered on that wallet'}</label>
+    <input class="dx-in" id="dxName" maxlength="100" autocomplete="name" placeholder="Full name" value="${esc(DX.name||S.payerName||'')}">
+    <button type="button" class="dx-go" id="dxStart">Get payment details →</button>
+    <div class="dx-err" id="dxErr" role="alert">${esc(DX.err)}</div>
+    <p class="dx-note">You pay from your own phone. Your payment is confirmed as soon as we receive it.</p>`;
+}
+
+function bindDirectPick(){
+  const b=$('#body');
+  b.querySelectorAll('[data-way]').forEach(x=>x.addEventListener('click',()=>{
+    DX.way=x.dataset.way; DX.err=''; render(); const n=$('#dxNum'); if(n) n.focus();
+  }));
+  const num=$('#dxNum'), nm=$('#dxName'), btn=$('#dxStart');
+  if(!btn) return;
+  num.addEventListener('input',()=>{ num.value=num.value.replace(/[^\d+ ]/g,''); DX.number=num.value; });
+  nm.addEventListener('input',()=>{ DX.name=nm.value; });
+  btn.addEventListener('click',async()=>{
+    const bank=ccy()==='NGN', err=$('#dxErr');
+    const digits=DX.number.replace(/\D/g,'');
+    const okNum=bank ? /^\d{10}$/.test(digits) : (/^0\d{9}$/.test(digits)||/^233\d{9}$/.test(digits));
+    if(!okNum){ err.textContent=bank?'Enter the 10-digit account number you will pay from.':'Enter your '+wayLabel(DX.way)+' number, e.g. 024 123 4567.'; num.focus(); return; }
+    if(DX.name.trim().length<2){ err.textContent=bank?'Enter the name on that bank account.':'Enter the name registered on that wallet.'; nm.focus(); return; }
+    btn.disabled=true; btn.textContent='Getting your payment details…'; err.textContent='';
+    try{
+      const {direct}=await API.post(`/api/charges/${encodeURIComponent(S.charge.reference)}/direct`,{way:DX.way,number:DX.number,name:DX.name.trim()});
+      S.charge.direct=direct; S.payerName=DX.name.trim(); DX.err='';
+      go('direct_pay');
+    }catch(e){
+      btn.disabled=false; btn.textContent='Get payment details →';
+      err.textContent=e.message||'Could not get payment details. Please try again.';
+    }
+  });
+}
+
+function dxRows(d){
+  const a=d.account, bank=a.kind==='bank', ref=S.charge.reference;
+  return [
+    {label:bank?'Account number':'Number to send to', value:a.number, copy:a.number, main:true},
+    {label:bank?'Bank':'Network', value:bank?a.bankName:a.network+' Mobile Money'},
+    {label:'Receiver name', value:a.accountName, copy:a.accountName},
+    {label:'Amount to send ('+ccy()+')', value:fmt(amount(),ccy()), copy:(amount()/100).toFixed(2)},
+    {label:bank?'Narration (if asked)':'Reference (if asked)', value:ref, copy:ref},
+  ];
+}
+
+function renderDirectPay(b){
+  dxStop();
+  setHead();
+  const d=S.charge.direct, a=d.account, bank=a.kind==='bank';
+  const label=wayLabel(d.way|| (bank?'Bank transfer':a.network));
+  const rows=dxRows(d);
+  const all=rows.map(r=>r.label+': '+r.value).join('\n');
+  const exp=Number(d.expiresAt)||0;
+  b.innerHTML=`
+    <p class="dx-sub">Paying with ${esc(label)} · <span class="mono">${esc(S.charge.reference)}</span></p>
+    <div class="dx-big">${esc(fmt(amount(),ccy()))}</div><div class="dx-big-l">send exactly this amount</div>
+    ${bank&&!d.notified?ngnCaution():''}
+    <div class="dx-to"><div class="dx-to-h">Send it to</div>
+      ${rows.map(r=>`<div class="dx-row${r.main?' main':''}"><div class="dx-rv"><small>${esc(r.label)}</small><b>${esc(r.value)}</b></div>${r.copy?`<button type="button" class="dx-cp" data-copy="${esc(r.copy)}">Copy</button>`:''}</div>`).join('')}
+      <button type="button" class="dx-all" data-copy="${esc(all)}">Copy all details</button>
+    </div>
+    ${d.notified ? `
+      <div class="dx-wait"><span class="dx-spin"></span><div><b>Confirming your payment…</b><div class="dx-sub" style="margin:2px 0 0">This usually takes a few minutes. You can leave this page — ${esc(merchantName())} is told as soon as it's confirmed.</div></div></div>
+      <button type="button" class="dx-ghost" id="ret">Return to ${esc(merchantName())}</button>`
+    : `
+      <ol class="dx-steps">
+        <li>${bank?'Open your bank app.':`Dial <b class="mono">${esc(ussdFor(a.network))}</b> or open your ${esc(label)} app.`}</li>
+        <li>Send <b>exactly ${esc(fmt(amount(),ccy()))}</b> to the details above.</li>
+        <li>Come back and tap <b>I've sent the payment</b>.</li>
+      </ol>
+      ${exp?'<div class="dx-time" id="dxTime"></div>':''}
+      <label class="dx-lbl" for="dxRef" style="display:block">Transaction ID <span class="dx-opt">(optional — helps us confirm faster)</span></label>
+      <input class="dx-in mono" id="dxRef" maxlength="64" autocomplete="off" placeholder="${bank?'From your bank receipt':'From your MoMo SMS'}" value="${esc(S.transferRef||'')}">
+      <button type="button" class="dx-go" id="dxPaid">I've sent the payment</button>
+      <button type="button" class="dx-ghost" id="dxCancel">Cancel this payment</button>`}
+    <div class="dx-err" id="dxErr" role="alert"></div>`;
+
+  b.querySelectorAll('[data-copy]').forEach(btn=>btn.addEventListener('click',()=>dxCopy(btn)));
+  if(!d.notified){
+    if(exp){
+      const t=()=>{
+        const el=$('#dxTime'); if(!el) return;
+        const left=Math.max(0,Math.round((exp-Date.now())/1000));
+        el.innerHTML=left ? `Pay within <b>${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}</b>`
+          : `<b>Time is up.</b> If you already sent the money, tap I've sent the payment. If not, cancel and start again.`;
+      };
+      t(); DX.tick=setInterval(t,1000);
+    }
+    $('#dxRef').addEventListener('input',e=>{S.transferRef=e.target.value;});
+    $('#dxPaid').addEventListener('click',()=>dxAct('paid'));
+    $('#dxCancel').addEventListener('click',()=>dxAct('cancel'));
+  }
+  DX.poll=setInterval(dxCheck,6000);
+}
+
+function dxCopy(btn){
+  const text=btn.dataset.copy||'';
+  const mark=()=>{
+    $('#body').querySelectorAll('[data-copy].done').forEach(x=>{x.classList.remove('done');x.textContent=x.classList.contains('dx-all')?'Copy all details':'Copy';});
+    btn.classList.add('done'); btn.textContent='Copied ✓';
+  };
+  const old=()=>{   // older phones: copy through a hidden text box
+    const t=document.createElement('textarea'); t.value=text; t.setAttribute('readonly',''); t.style.cssText='position:fixed;top:0;opacity:0';
+    document.body.appendChild(t); t.select(); let ok=false; try{ok=document.execCommand('copy');}catch(e){} t.remove();
+    if(ok) mark();
+  };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(mark,old); else old();
+}
+
+async function dxAct(what){
+  if(what==='cancel'&&!confirm('Cancel this payment? Only cancel if you have NOT sent the money.')) return;
+  const ref=encodeURIComponent(S.charge.reference), err=$('#dxErr');
+  const btns=$('#body').querySelectorAll('button'); btns.forEach(x=>{x.disabled=true;});
+  err.textContent='';
+  try{
+    if(what==='paid'){
+      await API.post(`/api/charges/${ref}/notify-transfer`,{senderName:S.payerName||'',transferReference:(S.transferRef||'').trim()});
+      S.transferNotified=true; S.charge.direct.notified=true;
+      go('direct_pay');
+    }else{
+      const r=await API.post(`/api/charges/${ref}/direct/cancel`,{});
+      if(r.state==='success'){ S.charge.status='success'; return go('success'); }
+      S.charge.direct=null; DX.err='Payment cancelled. Nothing was taken.';
+      go('form');
+    }
+  }catch(e){
+    btns.forEach(x=>{x.disabled=false;});
+    err.textContent=e.message||'Could not reach the server. Check your connection and try again.';
+  }
+}
+
+/* Only the status is taken from the poll: it returns the stored record, which
+   lacks the payer-facing fields (fee total, direct) this page renders from. */
+async function dxCheck(){
+  try{
+    const {charge,next}=await API.get(`/api/charges/${encodeURIComponent(S.charge.reference)}/poll`);
+    if(next==='success'||next==='failed'){
+      S.charge.status=charge.status;
+      S.charge.failure=charge.failure?{message:charge.failure.message}:null;
+      S.charge.method=charge.method;
+      S.charge.auth=charge.auth?{channel:charge.auth.channel}:null;
+      go(next);
+    }
+  }catch(e){}
+}
 
 /* renderOtp and renderPin removed with the Paystack flow. They posted to
    /submit-otp and /submit-pin, which no longer exist, and the PIN screen
@@ -807,6 +1035,14 @@ function stateSuccess(){
 function stateFailed(){
   clearPollTimers();   // also cancels the nudge and stop timers
   const f=S.charge.failure||{message:'Your payment could not be processed.'};
+  /* A payment sent to our own number that an admin could not find: the MoMo
+     prompt advice below does not apply, and the charge cannot be retried. */
+  if(S.charge.direct) return `<div class="state">
+    <div class="ic" style="background:var(--coral-tint);color:var(--coral)"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg></div>
+    <h3>Payment not confirmed</h3><p>${esc(f.message)}</p>
+    <p style="font-size:13px;color:var(--muted)">If you did send the money, contact ${esc(merchantName())} with the reference <b class="mono">${esc(S.charge.reference)}</b>.</p>
+    <button class="pay" id="ret" style="margin-top:12px">Return to ${esc(merchantName())}</button>
+  </div>`;
   return `<div class="state">
     <div class="ic" style="background:var(--coral-tint);color:var(--coral)"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg></div>
     <h3>Payment not completed</h3><p>${f.message}</p>
@@ -868,6 +1104,7 @@ function routeFromCharge(){
   const st=S.charge.status;
   if(st==='success')go('success');
   else if(st==='failed')go('failed');
+  else if(S.charge.direct&&S.charge.direct.account)go('direct_pay');   // a payment left open: carry on where they were
   else if(S.charge.openAmount)go('set-amount');
   else go('form');
 }
@@ -918,12 +1155,11 @@ async function boot(){
       const {account}=await API.get('/api/charges/'+encodeURIComponent(S.charge.reference)+'/bank-account');
       S.staticAccounts=account?[account]:[];
     }catch(e){ S.staticAccounts=[]; }
-    /* Cedi charges: like the bank account above, the server assigns one
-       active MoMo number at random (any network) and returns the same one on
-       every load. */
+    /* Cedi charges: which networks have a number. The number itself is
+       assigned once the payer picks their network (POST /direct). */
     if(ccy()==='GHS'){
       try{
-        const {networks,account}=await API.get('/api/charges/'+encodeURIComponent(S.charge.reference)+'/momo?network=any');
+        const {networks,account}=await API.get('/api/charges/'+encodeURIComponent(S.charge.reference)+'/momo');
         S.momoNetworks=networks||[]; S.momoAccount=account||null;
         if(account) S.momoNetwork=account.network;
       }catch(e){ S.momoNetworks=[]; }
@@ -945,7 +1181,11 @@ function updateMerchantDisplay(){
 /* Best URL to send the customer back to the merchant site */
 const backUrl=()=>(S.charge&&(S.charge.callbackUrl||S.charge.merchantWebsite))||document.referrer||'/';
 
-document.getElementById('closeBtn').addEventListener('click',()=>{ location.href=backUrl(); });
+document.getElementById('closeBtn').addEventListener('click',()=>{
+  if(S.step==='direct_pay'&&S.charge&&S.charge.direct&&!S.charge.direct.notified
+    &&!confirm('Close? If you have already sent the money, tap "I\'ve sent the payment" first.')) return;
+  location.href=backUrl();
+});
 
 document.addEventListener('click',e=>{
   if(e.target&&e.target.id==='ret'){ location.href=backUrl(); }

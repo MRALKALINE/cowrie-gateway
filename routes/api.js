@@ -556,6 +556,7 @@ router.get('/charges/:reference', loadCharge, ah(async (req, res) => {
     ussdCode: c.ussdCode || null,       // dial-to-approve string, when the network gives one
     failure: c.failure ? { message: c.failure.message } : null,
     auth: c.auth ? { channel: c.auth.channel, network: c.auth.network, brand: c.auth.brand, last4: c.auth.last4 } : null,
+    direct: directView(c),              // an Accrue-style payment already started (resume after reload)
     merchantName:    merchant ? merchant.businessName : 'KassifyPay',
     merchantWebsite: merchant ? (merchant.websiteUrl || null) : null,
   }});
@@ -1768,6 +1769,109 @@ router.get('/charges/:reference/bank-account', payLimiter, loadCharge, ah(async 
   throw Object.assign(new Error('Could not assign a bank account. Try again.'), { status: 409 });
 }));
 
+/* ========================= Pay on our own page (Accrue-style) =========================
+   Same steps as Accrue "Direct" on Virtual Decoder, against the owner's own
+   MoMo numbers and bank accounts:
+     1. the payer chooses how they pay (a MoMo network, or bank transfer) and
+        gives their name and the number / account they will pay from;
+     2. they are given ONE number or account to send to, with a time limit;
+     3. they send the money and tap "I've sent the payment" (notify-transfer);
+     4. the checkout waits and flips to success once an admin confirms it.
+   They can cancel before step 3, which frees the assignment and leaves the
+   charge open, so they can start again with another network. */
+const DIRECT_WINDOW_MS = 30 * 60 * 1000;
+const directErr = (msg, status = 400) => Object.assign(new Error(msg), { status });
+
+/* What the checkout needs to show (or resume) a started payment. Only what
+   the payer already sees on screen — never the number they pay from. */
+function directView(c) {
+  if (!c.directExpiresAt || !c.bankAccount) return null;
+  const a = c.bankAccount;
+  return {
+    way: c.directWay || null,
+    expiresAt: c.directExpiresAt,
+    notified: !!c.transferNotified,
+    account: a.kind === 'momo'
+      ? { kind: 'momo', network: a.network, number: a.accountNumber, accountName: a.accountName }
+      : { kind: 'bank', bankName: a.bankName, number: a.accountNumber, accountName: a.accountName },
+  };
+}
+
+router.post('/charges/:reference/direct', payLimiter, loadCharge, ah(async (req, res) => {
+  let charge = req.charge;
+  const b = req.body || {};
+  const currency = charge.currency || 'GHS';
+  if (charge.status !== 'pending') throw directErr('This payment is already closed.', 409);
+  if (charge.transferNotified) return res.status(200).json({ direct: directView(charge) });
+
+  const name = String(b.name || '').trim().replace(/\s+/g, ' ').slice(0, 100);
+  if (name.length < 2) throw directErr(currency === 'NGN'
+    ? 'Enter the name on the bank account you will pay from.'
+    : 'Enter the name registered on the wallet you will pay from.');
+  let number = String(b.number || '').replace(/[\s()-]/g, '');
+
+  let way, pool;
+  if (currency === 'GHS') {
+    way = MOMO_NETWORKS.find((x) => x.toLowerCase() === String(b.way || '').toLowerCase());
+    if (!way) throw directErr('Choose how you want to pay.');
+    if (/^\+?233\d{9}$/.test(number)) number = '0' + number.slice(-9);
+    if (!/^0\d{9}$/.test(number)) throw directErr(`Enter your ${way} number, e.g. 024 123 4567.`);
+    pool = ((await store.settings.get('momo_numbers')) || []).filter((n) => n.active !== false && n.network === way);
+    if (!pool.length) throw directErr(`No ${way} number is available right now. Choose another way to pay.`, 404);
+  } else if (currency === 'NGN') {
+    way = 'Bank transfer';
+    if (!/^\d{10}$/.test(number)) throw directErr('Enter the 10-digit account number you will pay from.');
+    pool = ((await store.settings.get('bank_accounts')) || []).filter((a) => a.active !== false && a.currency === 'NGN');
+    if (!pool.length) throw directErr('No bank account is available right now. Please try again shortly.', 404);
+  } else {
+    throw directErr('This payment cannot be paid this way.');
+  }
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (charge.status !== 'pending') throw directErr('This payment is already closed.', 409);
+    if (charge.transferNotified) return res.json({ direct: directView(charge) });
+    /* Keep the number already given if it fits the chosen way — a reload or a
+       second tap must not hand the payer a different account. */
+    const cur = charge.bankAccount;
+    const keep = cur && (currency === 'GHS' ? (cur.kind === 'momo' && cur.network === way) : cur.kind !== 'momo')
+      && pool.some((p) => p.id === cur.id);
+    if (!keep) {
+      const pick = pool[crypto.randomInt(pool.length)];
+      charge.bankAccount = currency === 'GHS'
+        ? { id: pick.id, kind: 'momo', network: pick.network, bankName: `${pick.network} Mobile Money`,
+            accountNumber: pick.number, accountName: pick.accountName, currency: 'GHS' }
+        : { id: pick.id, ...publicBankAccount(pick) };
+    }
+    charge.payerName = name;
+    charge.payerNumber = number;
+    charge.directWay = way;
+    charge.directExpiresAt = Date.now() + DIRECT_WINDOW_MS;
+    if (await store.charges.update(charge)) return res.status(201).json({ direct: directView(charge) });
+    charge = await store.charges.byReference(charge.reference);
+  }
+  throw directErr('Could not get payment details. Please try again.', 409);
+}));
+
+/* Cancel before sending: frees the assigned number and keeps the charge open
+   (the merchant's order is untouched), so the payer can start again. */
+router.post('/charges/:reference/direct/cancel', payLimiter, loadCharge, ah(async (req, res) => {
+  let charge = req.charge;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (charge.status === 'success') return res.json({ state: 'success' });
+    if (charge.transferNotified) {
+      throw directErr('This payment can no longer be cancelled. If you paid, it will be confirmed shortly.', 409);
+    }
+    if (!charge.directExpiresAt) return res.json({ state: 'cancelled' });
+    delete charge.bankAccount;
+    delete charge.directExpiresAt;
+    delete charge.directWay;
+    delete charge.payerNumber;
+    if (await store.charges.update(charge)) return res.json({ state: 'cancelled' });
+    charge = await store.charges.byReference(charge.reference);
+  }
+  throw directErr('Please tap the button again.', 409);
+}));
+
 /* Called by checkout when customer views static bank details — emails admin once per charge */
 router.post('/charges/:reference/notify-transfer', payLimiter, loadCharge, ah(async (req, res) => {
   const charge = req.charge;
@@ -1780,10 +1884,17 @@ router.post('/charges/:reference/notify-transfer', payLimiter, loadCharge, ah(as
   if (charge.bankAccount) {
     const name = String(senderName || '').trim().slice(0, 100);
     const tref = String(transferReference || '').trim().slice(0, 64);
-    if (!name || !tref) {
+    /* The Accrue-style flow collects the sender name and the number they pay
+       from up front, so the receipt reference is optional there — the wallet
+       or statement shows that number. The older screens still send both. */
+    const started = Boolean(charge.directExpiresAt && charge.payerNumber && charge.payerName);
+    if (!started && (!name || !tref)) {
       throw Object.assign(new Error('Enter the sender name and the transfer reference number.'), { status: 400 });
     }
-    if (!charge.transferNotified) { charge.payerName = name; charge.transferReference = tref; }
+    if (!charge.transferNotified) {
+      if (name) charge.payerName = name;
+      if (tref) charge.transferReference = tref;
+    }
   } else if (payerName && String(payerName).trim() && !charge.payerName) {
     charge.payerName = String(payerName).trim();
   }
@@ -1804,6 +1915,7 @@ router.post('/charges/:reference/notify-transfer', payLimiter, loadCharge, ah(as
       merchantName: merchant ? merchant.businessName : 'Unknown',
       senderName: charge.bankAccount ? charge.payerName : null,
       transferReference: charge.transferReference || null,
+      payerNumber: charge.payerNumber || null,
       bankAccount: charge.bankAccount || null,
     }).catch(err => console.warn('[transfer-alert]', err.message));
   }
