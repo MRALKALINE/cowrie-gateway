@@ -1,0 +1,29 @@
+{
+  "name": "KassifyPay Partner",
+  "short_name": "KP Partner",
+  "start_url": "/partner",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#050E12",
+  "theme_color": "#07474F",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

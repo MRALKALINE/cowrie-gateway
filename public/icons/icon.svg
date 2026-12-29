@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="35%" cy="25%" r="90%">
+      <stop offset="0" stop-color="#0E7C86"/><stop offset=".55" stop-color="#07474F"/><stop offset="1" stop-color="#04252B"/>
+    </radialGradient>
+    <linearGradient id="shell" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F6CD5E"/><stop offset=".5" stop-color="#C8901A"/><stop offset="1" stop-color="#17A2B0"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g transform="translate(256 256) scale(1) translate(-256 -256)">
+    <g transform="translate(0 0)">
+      <!-- cowrie shell: domed egg shape -->
+      <path d="M256 92 C 352 92, 392 190, 388 268 C 384 352, 330 420, 256 420 C 182 420, 128 352, 124 268 C 120 190, 160 92, 256 92 Z" fill="url(#shell)"/>
+      <ellipse cx="212" cy="178" rx="58" ry="62" fill="url(#shine)"/>
+      <!-- the opening, with teeth along both lips -->
+      <path d="M256 120 C 234 190, 234 330, 256 394 C 278 330, 278 190, 256 120 Z" fill="#05282E"/>
+      <g stroke="#FFF4D6" stroke-width="7" stroke-linecap="round">
+        <path d="M240 172h6M238 208h8M237 244h8M237 280h8M238 316h8M240 350h6"/>
+        <path d="M266 172h6M266 208h8M267 244h8M267 280h8M266 316h8M266 350h6"/>
+      </g>
+    </g>
+    
+  </g>
+</svg>
