@@ -301,7 +301,7 @@ function getMethods(){
   }
   /* Owner-run MoMo wallets take precedence: when any number is set up, cedi
      payers send to one of them directly and an admin confirms. */
-  if(c==='GHS'&&S.momoNetworks.length) return [['momosend','Mobile money']];
+  if(c==='GHS'&&(S.momoNetworks.length||S.ghBank)) return [['momosend',S.momoNetworks.length?'Mobile money':'Bank transfer']];
   /* The MCASH pay-link page offers mobile money networks only. */
   if(c==='GHS') return (PROVIDER==='mcash'&&PAYLINK) ? [['momo','Mobile money']] : [['card','Card'],['momo','Mobile money']];
   const m=[['card','Card']];
@@ -621,7 +621,10 @@ const DX={way:'',number:'',name:'',err:'',tick:null,poll:null};
 const WAY_LABEL={MTN:'MTN MoMo',Telecel:'Telecel Cash',AirtelTigo:'AirtelTigo Money','Bank transfer':'Bank transfer'};
 const wayLabel=w=>WAY_LABEL[w]||w;
 const isDirectMethod=m=>m==='momosend'||m==='transfer';
-function dxWays(){ return ccy()==='NGN' ? ['Bank transfer'] : (S.momoNetworks||[]); }
+function dxWays(){ return ccy()==='NGN' ? ['Bank transfer'] : [...(S.momoNetworks||[]), ...(S.ghBank?['Bank transfer']:[])]; }
+/* The pick screen asks for a bank account (not a MoMo number) for Nigeria,
+   and for Ghana when the payer chose Bank transfer. */
+const dxBankWay=()=>ccy()==='NGN'||DX.way==='Bank transfer';
 function dxStop(){ clearInterval(DX.tick); clearInterval(DX.poll); DX.tick=DX.poll=null; }
 function setHead(){
   $('#amtLbl').textContent='Pay '+merchantName();
@@ -633,14 +636,15 @@ function directPickHtml(){
   const ways=dxWays();
   if(!ways.length) return `<div class="dx-err">No way to pay is available right now. Please try again shortly.</div>`;
   if(!ways.includes(DX.way)) DX.way=ways[0];
-  const bank=ccy()==='NGN';
+  const bank=dxBankWay(), ng=ccy()==='NGN';
+  const sub=ng?'Bank transfer':(S.momoNetworks.length&&S.ghBank?'Mobile Money or bank transfer':(S.ghBank?'Bank transfer':'Mobile Money'));
   return `
-    <p class="dx-sub">${bank?'Bank transfer':'Mobile Money'}, right here on this page · confirmed as soon as it arrives</p>
+    <p class="dx-sub">${sub}, right here on this page · confirmed as soon as it arrives</p>
     ${ngnCaution()}
     <div class="dx-lbl">Choose how you pay</div>
     <div class="dx-ways" role="radiogroup">${ways.map(w=>`<button type="button" class="dx-way${w===DX.way?' on':''}" data-way="${esc(w)}" role="radio" aria-checked="${w===DX.way}">${esc(wayLabel(w))}</button>`).join('')}</div>
     <label class="dx-lbl" for="dxNum" style="display:block">${bank?'The account number you will pay from':'Your '+esc(wayLabel(DX.way))+' number'}</label>
-    <input class="dx-in mono" id="dxNum" inputmode="numeric" maxlength="${bank?10:13}" autocomplete="${bank?'off':'tel'}" placeholder="${bank?'10-digit account number':'e.g. 024 123 4567'}" value="${esc(DX.number)}">
+    <input class="dx-in mono" id="dxNum" inputmode="numeric" maxlength="${bank?(ng?10:16):13}" autocomplete="${bank?'off':'tel'}" placeholder="${bank?(ng?'10-digit account number':'Your bank account number'):'e.g. 024 123 4567'}" value="${esc(DX.number)}">
     <label class="dx-lbl" for="dxName" style="display:block">${bank?'Name on that bank account':'Name registered on that wallet'}</label>
     <input class="dx-in" id="dxName" maxlength="100" autocomplete="name" placeholder="Full name" value="${esc(DX.name||S.payerName||'')}">
     <button type="button" class="dx-go" id="dxStart">Get payment details →</button>
@@ -658,10 +662,10 @@ function bindDirectPick(){
   num.addEventListener('input',()=>{ num.value=num.value.replace(/[^\d+ ]/g,''); DX.number=num.value; });
   nm.addEventListener('input',()=>{ DX.name=nm.value; });
   btn.addEventListener('click',async()=>{
-    const bank=ccy()==='NGN', err=$('#dxErr');
+    const bank=dxBankWay(), ng=ccy()==='NGN', err=$('#dxErr');
     const digits=DX.number.replace(/\D/g,'');
-    const okNum=bank ? /^\d{10}$/.test(digits) : (/^0\d{9}$/.test(digits)||/^233\d{9}$/.test(digits));
-    if(!okNum){ err.textContent=bank?'Enter the 10-digit account number you will pay from.':'Enter your '+wayLabel(DX.way)+' number, e.g. 024 123 4567.'; num.focus(); return; }
+    const okNum=bank ? (ng?/^\d{10}$/:/^\d{8,16}$/).test(digits) : (/^0\d{9}$/.test(digits)||/^233\d{9}$/.test(digits));
+    if(!okNum){ err.textContent=bank?(ng?'Enter the 10-digit account number you will pay from.':'Enter the bank account number you will pay from.'):'Enter your '+wayLabel(DX.way)+' number, e.g. 024 123 4567.'; num.focus(); return; }
     if(DX.name.trim().length<2){ err.textContent=bank?'Enter the name on that bank account.':'Enter the name registered on that wallet.'; nm.focus(); return; }
     btn.disabled=true; btn.textContent='Getting your payment details…'; err.textContent='';
     try{
@@ -1226,8 +1230,8 @@ async function boot(){
        assigned once the payer picks their network (POST /direct). */
     if(ccy()==='GHS'){
       try{
-        const {networks,account}=await API.get('/api/charges/'+encodeURIComponent(S.charge.reference)+'/momo');
-        S.momoNetworks=networks||[]; S.momoAccount=account||null;
+        const {networks,account,bank}=await API.get('/api/charges/'+encodeURIComponent(S.charge.reference)+'/momo');
+        S.momoNetworks=networks||[]; S.momoAccount=account||null; S.ghBank=!!bank;
         if(account) S.momoNetwork=account.network;
       }catch(e){ S.momoNetworks=[]; }
     }

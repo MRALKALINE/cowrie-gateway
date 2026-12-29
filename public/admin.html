@@ -570,6 +570,11 @@ input,select,textarea{font-family:inherit}
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>
           Mobile Money
         </a>
+        <a href="#" data-view="agents">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><path d="M19 8v6M16 11h6"/></svg>
+          Agents
+          <span id="agentBadge" style="display:none;margin-left:auto;background:#E0A12E;color:#111;font-family:var(--mono);font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:9px;flex-shrink:0">0</span>
+        </a>
         <a href="#" data-view="new-payment">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
           New payment
@@ -678,6 +683,10 @@ input,select,textarea{font-family:inherit}
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 6v6c0 5 3.4 7.7 8 10 4.6-2.3 8-5 8-10V6z"/></svg>
       KYC
     </a>
+    <a href="#" data-view="agents">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><path d="M19 8v6M16 11h6"/></svg>
+      Agents
+    </a>
     <a href="#" data-view="gateways">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg>
       Gateway
@@ -778,6 +787,7 @@ const VIEWS = {
   'support':    {title:'Support',          desc:'Messages from merchants — unanswered threads first.'},
   'gateways':      {title:'Payment Gateways',  desc:'Configure API keys for your payment processing providers.'},
   'bank-accounts': {title:'Bank Accounts',    desc:'Add your Nigerian bank accounts so customers can pay by direct bank transfer.'},
+  'agents':        {title:'Agents',           desc:'People who receive payments into their own accounts. Approve applications, see who is online, and record the money they hand over.'},
   'momo-numbers':  {title:'Mobile Money',     desc:'Add your MTN, Telecel and AirtelTigo numbers so cedi customers can pay you by mobile money.'},
 };
 
@@ -813,6 +823,7 @@ async function loadView(view){
     else if(view==='gateways')     await renderGateways(el);
     else if(view==='bank-accounts') await renderBankAccounts(el);
     else if(view==='momo-numbers')  await renderMomoNumbers(el);
+    else if(view==='agents')        await renderAgents(el);
     document.getElementById('statusBadge').textContent =
       'Updated '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
     reveal3d(el);
@@ -1440,6 +1451,7 @@ async function renderConfirmations(el, countryKey){
       <div style="padding:14px 20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         ${t.mcashPaylink ? `<span class="badge" style="background:rgba(115,103,240,.14);color:#7367f0;border-color:rgba(115,103,240,.3)">MCASH pay-link</span>` : ''}
         ${t.bankAccount ? `<span class="badge" title="The account this payer was shown — check this statement" style="background:rgba(224,161,46,.12);color:var(--ink-soft);border-color:rgba(224,161,46,.3)">Paid to ${esc(t.bankAccount.bankName)} · ${esc(t.bankAccount.accountNumber)}</span>` : ''}
+        ${t.bankAccount && t.bankAccount.agentName ? `<span class="badge" title="Paid into an agent's account — the agent confirms it (you can still decide)" style="background:rgba(115,103,240,.14);color:#9d93ff;border-color:rgba(115,103,240,.35)">Agent: ${esc(t.bankAccount.agentName)}</span>` : ''}
         ${t.payerName ? `<span style="font-size:13px;color:var(--ink-soft)" title="Sender name the payer gave">${esc(t.payerName)}</span><span style="color:var(--line);font-size:12px">·</span>` : ''}
         ${t.payerNumber ? `<span style="font-size:12px;color:var(--ink-soft);font-family:var(--mono)" title="The number or account the payer said they would pay from">From ${esc(t.payerNumber)}</span><span style="color:var(--line);font-size:12px">·</span>` : ''}
         ${t.transferReference ? `<span style="font-size:12px;color:var(--ink-soft);font-family:var(--mono)" title="Transfer reference from the payer's bank receipt">Ref ${esc(t.transferReference)}</span><span style="color:var(--line);font-size:12px">·</span>` : ''}
@@ -1588,6 +1600,88 @@ async function renderConfirmations(el, countryKey){
   }
 
   draw();
+}
+
+/* ========================= Agents ========================= */
+async function renderAgents(el){
+  const {agents} = await API.get('/api/admin/agents');
+  updateAgentBadge(agents);
+  const ST = {pending:['Waiting for approval','#E0A12E'], approved:['Approved','#1A9B6E'], suspended:['Suspended','#EF6A4C'], rejected:['Rejected','#EF6A4C']};
+  const order = {pending:0, approved:1, suspended:2, rejected:3};
+  agents.sort((a,b)=>(order[a.status]-order[b.status]) || (b.createdAt-a.createdAt));
+  const card = (a)=>{
+    const [label,color] = ST[a.status]||[a.status,'#888'];
+    const bal = Object.entries(a.balances||{});
+    const acts = a.status==='pending'
+      ? `<button class="btn primary sm" data-ag="approve" data-id="${esc(a.id)}">Approve</button><button class="btn sm" style="color:var(--coral)" data-ag="reject" data-id="${esc(a.id)}">Reject</button>`
+      : a.status==='approved'
+      ? `<button class="btn sm" data-ag="settle" data-id="${esc(a.id)}">Record handover</button><button class="btn sm" style="color:var(--coral)" data-ag="suspend" data-id="${esc(a.id)}">Suspend</button>`
+      : a.status==='suspended'
+      ? `<button class="btn sm" data-ag="settle" data-id="${esc(a.id)}">Record handover</button><button class="btn primary sm" data-ag="reactivate" data-id="${esc(a.id)}">Reactivate</button>`
+      : `<button class="btn sm" data-ag="approve" data-id="${esc(a.id)}">Approve after all</button>`;
+    return `<div style="background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px">
+      <div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
+        <div style="flex:1;min-width:200px">
+          <div style="font-size:17px;font-weight:800">${esc(a.fullName)}
+            ${a.status==='approved'?(a.online?'<span class="badge" style="background:rgba(26,155,110,.15);color:#1A9B6E;border-color:rgba(26,155,110,.4);margin-left:6px">● Online</span>':'<span class="badge" style="margin-left:6px">Offline</span>'):''}</div>
+          <div style="font-size:12.5px;color:var(--muted);font-family:var(--mono);margin-top:3px">${esc(a.email)} · ${esc(a.phone)} · applied ${new Date(a.createdAt).toLocaleDateString()}</div>
+          ${a.statusReason?`<div style="font-size:12.5px;color:var(--coral);margin-top:4px">${esc(a.statusReason)}</div>`:''}
+        </div>
+        <span class="badge" style="color:${color};border-color:${color}55;background:${color}1f">${label}</span>
+      </div>
+      <div style="margin-top:12px;display:flex;flex-direction:column;gap:6px">
+        ${(a.accounts||[]).map(x=>`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;padding:8px 10px;border:1px solid var(--line-2);border-radius:10px">
+          <span>${x.country==='NG'?'🇳🇬':'🇬🇭'} <b>${esc(x.bankName)}</b></span><span style="font-family:var(--mono)">${esc(x.accountNumber)}</span><span style="color:var(--ink-soft)">${esc(x.accountName)}</span>
+          ${x.approved||a.status==='pending'?'':'<span class="badge" style="color:#E0A12E;border-color:rgba(224,161,46,.4)">New — not approved</span>'}
+          ${x.active===false?'<span class="badge">Switched off by agent</span>':''}
+          <span style="margin-left:auto;display:flex;gap:6px">
+            ${!x.approved&&a.status!=='pending'?`<button class="btn primary sm" data-acc="approve" data-id="${esc(a.id)}" data-acc-id="${esc(x.id)}">Approve account</button>`:''}
+            <button class="btn sm" style="color:var(--coral)" data-acc="remove" data-id="${esc(a.id)}" data-acc-id="${esc(x.id)}">Remove</button></span>
+        </div>`).join('')||'<span style="color:var(--muted);font-size:13px">No accounts</span>'}
+      </div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:12px">
+        ${bal.length?bal.map(([c,b])=>`<div style="font-size:13px"><span style="color:var(--muted)">Owes</span> <b style="font-size:16px">${esc(fmt(b.owed,c))}</b> <span style="color:var(--muted);font-size:12px">(collected ${esc(fmt(b.collected,c))} · handed over ${esc(fmt(b.settled,c))})</span></div>`).join(''):'<span style="color:var(--muted);font-size:13px">No confirmed payments yet</span>'}
+        ${a.waiting?`<span class="badge" style="color:#E0A12E;border-color:rgba(224,161,46,.4)">${a.waiting} waiting for the agent</span>`:''}
+        <div style="margin-left:auto;display:flex;gap:8px">${acts}</div>
+      </div>
+    </div>`;
+  };
+  el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <span style="font-size:13px;color:var(--muted);font-weight:600">${agents.length} agent${agents.length!==1?'s':''} · ${agents.filter(a=>a.status==='approved'&&a.online).length} online now</span>
+      <span style="font-size:12.5px;color:var(--muted)">Application link: <a href="/agent" target="_blank" style="color:var(--teal,#17A2B0);font-family:var(--mono)">${esc(location.origin)}/agent</a></span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">${agents.length?agents.map(card).join(''):'<div class="state-box"><p>No agent applications yet. Share the application link above.</p></div>'}</div>`;
+
+  el.querySelectorAll('[data-ag]').forEach(b=>b.addEventListener('click',async()=>{
+    const a = agents.find(x=>x.id===b.dataset.id), act=b.dataset.ag;
+    try{
+      if(act==='settle'){
+        const cur = Object.keys(a.balances||{})[0] || ((a.accounts||[])[0]||{}).currency || 'GHS';
+        const currency = (prompt('Currency handed over (GHS or NGN):', cur)||'').trim().toUpperCase();
+        if(!currency) return;
+        const amount = prompt(`Amount ${a.fullName} handed over, in ${currency}:`);
+        if(amount===null) return;
+        const note = prompt('Note (optional, e.g. MoMo transfer ID):','') || '';
+        await API.post('/api/admin/agents/'+encodeURIComponent(a.id)+'/settlements',{currency,amount,note});
+      }else{
+        let reason='';
+        if(act==='reject'||act==='suspend'){ reason = prompt(act==='reject'?'Reason (emailed to the applicant):':'Reason (shown to the agent):',''); if(reason===null) return; }
+        if(act==='approve' && !confirm(`Approve ${a.fullName}? When they switch online, customers will be sent to their accounts.`)) return;
+        await API.post('/api/admin/agents/'+encodeURIComponent(a.id)+'/'+act,{reason});
+      }
+      loadView('agents');
+    }catch(err){ if(err) alert(err.message); }
+  }));
+  el.querySelectorAll('[data-acc]').forEach(b=>b.addEventListener('click',async()=>{
+    if(b.dataset.acc==='remove' && !confirm('Remove this account from the agent?')) return;
+    try{ await API.post(`/api/admin/agents/${encodeURIComponent(b.dataset.id)}/accounts/${encodeURIComponent(b.dataset.accId)}/${b.dataset.acc}`,{}); loadView('agents'); }
+    catch(err){ if(err) alert(err.message); }
+  }));
+}
+function updateAgentBadge(agents){
+  const n = agents.filter(a=>a.status==='pending' || (a.accounts||[]).some(x=>!x.approved)).length;
+  const b = document.getElementById('agentBadge'); if(!b) return;
+  b.textContent = n; b.style.display = n ? '' : 'none';
 }
 
 /* ========================= Payouts ========================= */
@@ -3274,6 +3368,8 @@ async function renderBankAccounts(el){
     const {admin}=await API.get('/api/admin/auth/me');
     document.getElementById('merchantTag').textContent=admin.email;
     await loadView('overview');
+    /* Pending agent applications show as a count on the Agents menu item. */
+    API.get('/api/admin/agents').then(({agents})=>updateAgentBadge(agents)).catch(()=>{});
   }catch{
     location.href='/admin-login';
   }

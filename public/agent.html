@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KassifyPay — Become an agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --plum:#0C6E77; --plum-deep:#07474F; --plum-light:#17A2B0;
+  --gold:#C8901A; --mint:#1A9B6E; --coral:#EF6A4C;
+  --dark:#050E12;
+  --line:rgba(255,255,255,.1); --line-2:rgba(255,255,255,.07);
+  --ink:#fff; --ink-soft:rgba(255,255,255,.7); --muted:rgba(255,255,255,.45); --faint:rgba(255,255,255,.22);
+  --display:'Plus Jakarta Sans',sans-serif; --mono:'JetBrains Mono',monospace;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--dark);color:var(--ink);font-family:var(--display);-webkit-font-smoothing:antialiased;min-height:100vh;position:relative;overflow-x:hidden}
+body::before{content:'';position:fixed;top:-25%;left:-20%;width:65%;height:65%;background:radial-gradient(circle,rgba(12,110,119,.4),transparent 65%);filter:blur(70px);pointer-events:none;z-index:0}
+body::after{content:'';position:fixed;bottom:-25%;right:-20%;width:60%;height:60%;background:radial-gradient(circle,rgba(200,134,10,.2),transparent 65%);filter:blur(60px);pointer-events:none;z-index:0}
+.wrap{position:relative;z-index:1;max-width:760px;margin:0 auto;padding:26px 18px 70px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:26px}
+.shell{width:26px;height:26px;border-radius:50% 50% 48% 48%/60% 60% 40% 40%;background:linear-gradient(135deg,var(--gold),var(--plum-light));position:relative;flex-shrink:0}
+.shell::before{content:'';position:absolute;left:50%;top:18%;bottom:18%;width:2px;background:rgba(255,255,255,.65);transform:translateX(-50%);border-radius:2px}
+.brand{font-weight:800;font-size:18px;letter-spacing:-.02em}
+.brand small{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-left:6px}
+.top .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-radius:20px;padding:26px;backdrop-filter:blur(20px);box-shadow:0 24px 60px rgba(0,0,0,.4);margin-bottom:16px}
+h1{font-size:28px;font-weight:800;letter-spacing:-.03em;line-height:1.15;margin-bottom:8px}
+h2{font-size:17px;font-weight:800;margin-bottom:12px}
+.sub{color:var(--muted);font-size:14.5px;line-height:1.6;margin-bottom:20px}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 22px}
+.how div{background:rgba(255,255,255,.04);border:1px solid var(--line-2);border-radius:14px;padding:12px;font-size:12.5px;color:var(--ink-soft);line-height:1.45}
+.how b{display:block;color:var(--gold);font-family:var(--mono);font-size:11px;margin-bottom:4px}
+.tabs{display:flex;gap:6px;background:rgba(255,255,255,.05);border-radius:12px;padding:4px;margin-bottom:20px}
+.tabs button{flex:1;border:0;background:none;color:var(--muted);font:700 14px var(--display);padding:10px;border-radius:9px;cursor:pointer}
+.tabs button.on{background:var(--plum);color:#fff}
+.field{margin-bottom:14px}
+.field label{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.42);margin-bottom:7px}
+.field input,.field select{width:100%;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.1);border-radius:10px;padding:12px 14px;color:#fff;font:15px var(--display);outline:none;-webkit-appearance:none}
+.field select option{background:#0b1a20;color:#fff}
+.field input:focus,.field select:focus{border-color:rgba(63,199,212,.65);box-shadow:0 0 0 3px rgba(12,110,119,.22)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.acc{border:1px solid var(--line);border-radius:14px;padding:14px 14px 4px;margin-bottom:12px;background:rgba(0,0,0,.18)}
+.acc-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-weight:700;font-size:13.5px}
+.link{background:none;border:0;color:var(--coral);font:600 12.5px var(--display);cursor:pointer}
+.btn{border:0;border-radius:10px;background:var(--plum);color:#fff;font:700 15px var(--display);padding:14px 18px;cursor:pointer;width:100%}
+.btn:hover{background:var(--plum-deep)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.ghost{background:transparent;border:1.5px solid var(--line);color:var(--ink-soft)}
+.btn.sm{width:auto;padding:9px 14px;font-size:13px;border-radius:9px}
+.btn.mint{background:var(--mint)} .btn.coral{background:transparent;border:1.5px solid rgba(239,106,76,.5);color:var(--coral)}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--ink-soft);line-height:1.5;margin:6px 0 16px}
+.check input{margin-top:3px;width:17px;height:17px;flex:none;accent-color:var(--plum)}
+.msg{font-size:13.5px;margin:10px 0 0;min-height:1em;color:var(--coral)}
+.msg.ok{color:#7be3a0}
+.banner{border-radius:14px;padding:14px 16px;margin-bottom:16px;font-size:14px;line-height:1.55}
+.banner b{display:block;font-size:15px;margin-bottom:2px}
+.banner.pending{background:rgba(224,161,46,.12);border:1px solid rgba(224,161,46,.4)}
+.banner.approved{background:rgba(26,155,110,.12);border:1px solid rgba(26,155,110,.4)}
+.banner.bad{background:rgba(239,106,76,.12);border:1px solid rgba(239,106,76,.45)}
+.switch{display:flex;align-items:center;gap:14px;cursor:pointer;user-select:none}
+.switch .t{width:58px;height:32px;border-radius:99px;background:rgba(255,255,255,.14);position:relative;transition:.2s;flex:none}
+.switch .t::after{content:'';position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.2s}
+.switch.on .t{background:var(--mint)} .switch.on .t::after{left:30px}
+.switch.dis{opacity:.45;cursor:default}
+.switch b{font-size:17px} .switch small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.bal{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.bal > div{background:rgba(255,255,255,.04);border:1px solid var(--line-2);border-radius:14px;padding:14px}
+.bal small{display:block;font-family:var(--mono);font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.bal .v{font-size:22px;font-weight:800;margin:4px 0}
+.bal .s{font-size:12px;color:var(--ink-soft)}
+.pay{border:1px solid rgba(224,161,46,.35);border-radius:14px;padding:14px;margin-bottom:10px;background:rgba(224,161,46,.05)}
+.pay .amt{font-size:22px;font-weight:800;font-family:var(--mono)}
+.pay .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;margin:8px 0 12px}
+.pay .kv span:nth-child(odd){color:var(--muted)}
+.pay .acts{display:flex;gap:8px;flex-wrap:wrap}
+.muted{color:var(--muted);font-size:13.5px}
+.list{width:100%;border-collapse:collapse;font-size:13px}
+.list td{padding:9px 6px;border-top:1px solid var(--line-2);vertical-align:top}
+.tag{display:inline-block;font-family:var(--mono);font-size:10.5px;padding:2px 8px;border-radius:99px;border:1px solid var(--line)}
+.tag.ok{color:#7be3a0;border-color:rgba(26,155,110,.5)} .tag.wait{color:#E0A12E;border-color:rgba(224,161,46,.5)} .tag.bad{color:var(--coral);border-color:rgba(239,106,76,.5)}
+.mono{font-family:var(--mono)}
+.ov{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:18px;cursor:zoom-out}
+.ov img{max-width:100%;max-height:92vh;border-radius:10px;background:#fff}
+@media(max-width:560px){.how{grid-template-columns:1fr}.row2{grid-template-columns:1fr}.card{padding:20px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <span class="shell"></span><span class="brand">KassifyPay<small>Agents</small></span>
+    <div class="right" id="topRight"></div>
+  </div>
+  <div id="app"></div>
+</div>
+
+<script>
+'use strict';
+const TOKEN_KEY='kassify_agent_token';
+let token=localStorage.getItem(TOKEN_KEY)||'';
+let OPT={networks:['MTN','Telecel','AirtelTigo'],ghBanks:[],ngBanks:[],maxAccounts:6};
+let tab='apply', refreshTimer=null;
+const $=s=>document.querySelector(s);
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SYM={GHS:'₵',NGN:'₦'};
+const fmt=(m,c)=>(SYM[c]||c+' ')+(m/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const ago=t=>{const s=Math.floor((Date.now()-t)/1000);if(s<60)return s+'s ago';const m=Math.floor(s/60);if(m<60)return m+'m ago';const h=Math.floor(m/60);if(h<24)return h+'h ago';return Math.floor(h/24)+'d ago';};
+
+async function api(method,path,body){
+  const r=await fetch(path,{method,headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
+  const d=await r.json().catch(()=>({}));
+  if(r.status===401&&token&&!/\/agent\/(login|apply)$/.test(path)){ logout(); throw new Error('Please log in again.'); }
+  if(!r.ok) throw new Error(d.message||'Something went wrong. Try again.');
+  return d;
+}
+function logout(){ token=''; localStorage.removeItem(TOKEN_KEY); clearInterval(refreshTimer); tab='login'; showPublic(); }
+
+/* ---------- Apply / log in ---------- */
+let accounts=[{type:'gh_momo',network:'MTN',bankName:'',accountNumber:'',accountName:''}];
+
+function accFields(a,i){
+  const type=`<div class="field"><label>Account type</label><select data-i="${i}" data-k="type">
+      <option value="gh_momo"${a.type==='gh_momo'?' selected':''}>🇬🇭 Ghana — Mobile Money</option>
+      <option value="gh_bank"${a.type==='gh_bank'?' selected':''}>🇬🇭 Ghana — Bank account</option>
+      <option value="ng_bank"${a.type==='ng_bank'?' selected':''}>🇳🇬 Nigeria — Bank account</option></select></div>`;
+  const which = a.type==='gh_momo'
+    ? `<div class="field"><label>Network</label><select data-i="${i}" data-k="network">${OPT.networks.map(n=>`<option${a.network===n?' selected':''}>${esc(n)}</option>`).join('')}</select></div>`
+    : `<div class="field"><label>Bank</label><select data-i="${i}" data-k="bankName"><option value="">Choose your bank…</option>${(a.type==='gh_bank'?OPT.ghBanks:OPT.ngBanks).map(n=>`<option${a.bankName===n?' selected':''}>${esc(n)}</option>`).join('')}</select></div>`;
+  const ph = a.type==='gh_momo'?'e.g. 024 123 4567':(a.type==='ng_bank'?'10-digit account number':'Account number');
+  return `<div class="acc"><div class="acc-h"><span>Account ${i+1}</span>${accounts.length>1?`<button type="button" class="link" data-rm="${i}">Remove</button>`:''}</div>
+    ${type}<div class="row2">${which}
+    <div class="field"><label>${a.type==='gh_momo'?'MoMo number':'Account number'}</label><input data-i="${i}" data-k="accountNumber" inputmode="numeric" maxlength="16" placeholder="${ph}" value="${esc(a.accountNumber)}"></div></div>
+    <div class="field"><label>${a.type==='gh_momo'?'Name registered on the wallet':'Account name'}</label><input data-i="${i}" data-k="accountName" maxlength="100" placeholder="As it appears on the account" value="${esc(a.accountName)}"></div></div>`;
+}
+
+function showPublic(){
+  $('#topRight').innerHTML='';
+  const apply = tab==='apply';
+  $('#app').innerHTML=`<div class="card">
+    <h1>Become a KassifyPay agent</h1>
+    <p class="sub">Receive customer payments into your own bank or MoMo account in Ghana or Nigeria. When you are approved and switched online, your account details are shown to customers paying on KassifyPay checkout.</p>
+    <div class="how"><div><b>1 · APPLY</b>Add your Ghana MoMo, Ghana bank and/or Nigeria bank accounts.</div><div><b>2 · GET APPROVED</b>Our team checks your details. You'll get an email.</div><div><b>3 · GO ONLINE</b>Switch online, confirm payments as they arrive, hand over what you collect.</div></div>
+    <div class="tabs"><button type="button" data-tab="apply" class="${apply?'on':''}">Apply</button><button type="button" data-tab="login" class="${apply?'':'on'}">Agent log in</button></div>
+    <div id="pub"></div></div>`;
+  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;showPublic();}));
+  apply ? renderApply() : renderLogin();
+}
+
+function renderApply(){
+  $('#pub').innerHTML=`<form id="fApply" novalidate>
+    <h2>Your details</h2>
+    <div class="field"><label>Full name</label><input id="aName" maxlength="100" autocomplete="name"></div>
+    <div class="row2"><div class="field"><label>Email</label><input id="aEmail" type="email" autocomplete="email"></div>
+    <div class="field"><label>Phone (WhatsApp)</label><input id="aPhone" inputmode="tel" autocomplete="tel" placeholder="e.g. 0241234567 or +234…"></div></div>
+    <div class="field"><label>Choose a password</label><input id="aPass" type="password" autocomplete="new-password" placeholder="At least 8 characters"></div>
+    <h2 style="margin-top:18px">Accounts you will receive payments into</h2>
+    <p class="muted" style="margin:-6px 0 12px">Add Ghana MoMo, Ghana bank and/or Nigeria bank accounts. The name must match the account.</p>
+    <div id="accs"></div>
+    <button type="button" class="btn ghost sm" id="addAcc" style="margin-bottom:16px">+ Add another account</button>
+    <label class="check"><input type="checkbox" id="aAgree"><span>I agree to act as a KassifyPay agent: I will only confirm a payment when I can see the money in my account, and I will hand over all the money I collect to KassifyPay when asked.</span></label>
+    <button class="btn" id="aGo">Submit application</button>
+    <div class="msg" id="aMsg" role="alert"></div></form>`;
+  drawAccs();
+  $('#addAcc').addEventListener('click',()=>{ if(accounts.length>=OPT.maxAccounts) return; accounts.push({type:accounts[accounts.length-1].type,network:'MTN',bankName:'',accountNumber:'',accountName:''}); drawAccs(); });
+  $('#fApply').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const msg=$('#aMsg'), btn=$('#aGo'); msg.className='msg'; msg.textContent='';
+    if(!$('#aAgree').checked){ msg.textContent='Tick the box to accept the agent terms.'; return; }
+    btn.disabled=true; btn.textContent='Submitting…';
+    try{
+      const d=await api('POST','/api/agent/apply',{fullName:$('#aName').value,email:$('#aEmail').value,phone:$('#aPhone').value,password:$('#aPass').value,agree:true,accounts});
+      token=d.token; localStorage.setItem(TOKEN_KEY,token); showDashboard();
+    }catch(err){ msg.textContent=err.message; btn.disabled=false; btn.textContent='Submit application'; }
+  });
+}
+function drawAccs(){
+  $('#accs').innerHTML=accounts.map(accFields).join('');
+  $('#addAcc') && ($('#addAcc').style.display=accounts.length>=OPT.maxAccounts?'none':'');
+  bindAccInputs($('#accs'), accounts, drawAccs);
+}
+function bindAccInputs(root, list, redraw){
+  root.querySelectorAll('[data-k]').forEach(el=>el.addEventListener(el.tagName==='SELECT'?'change':'input',()=>{
+    const a=list[+el.dataset.i]; a[el.dataset.k]=el.value;
+    if(el.dataset.k==='type'){ a.bankName=''; redraw(); }
+  }));
+  root.querySelectorAll('[data-rm]').forEach(b=>b.addEventListener('click',()=>{ list.splice(+b.dataset.rm,1); redraw(); }));
+}
+
+function renderLogin(){
+  $('#pub').innerHTML=`<form id="fLogin" novalidate>
+    <div class="field"><label>Email</label><input id="lEmail" type="email" autocomplete="email"></div>
+    <div class="field"><label>Password</label><input id="lPass" type="password" autocomplete="current-password"></div>
+    <button class="btn" id="lGo">Log in</button><div class="msg" id="lMsg" role="alert"></div></form>`;
+  $('#fLogin').addEventListener('submit',async e=>{
+    e.preventDefault(); const btn=$('#lGo'), msg=$('#lMsg'); msg.textContent=''; btn.disabled=true;
+    try{ const d=await api('POST','/api/agent/login',{email:$('#lEmail').value,password:$('#lPass').value}); token=d.token; localStorage.setItem(TOKEN_KEY,token); showDashboard(); }
+    catch(err){ msg.textContent=err.message; btn.disabled=false; }
+  });
+}
+
+/* ---------- Dashboard ---------- */
+let ME=null, BAL={}, PAY={pending:[],history:[]}, newAcc=null;
+
+async function showDashboard(){
+  $('#topRight').innerHTML='<button class="btn ghost sm" id="out">Log out</button>';
+  $('#out').addEventListener('click',logout);
+  $('#app').innerHTML='<div class="card"><p class="muted">Loading…</p></div>';
+  try{ await refresh(true); }catch(e){ if(token) $('#app').innerHTML=`<div class="card"><p class="msg">${esc(e.message)}</p></div>`; return; }
+  clearInterval(refreshTimer); refreshTimer=setInterval(()=>refresh(false).catch(()=>{}),20000);
+}
+async function refresh(full){
+  const [me,pay]=await Promise.all([api('GET','/api/agent/me'),api('GET','/api/agent/payments')]);
+  const before=JSON.stringify([ME,PAY]);
+  ME=me.agent; BAL=me.balances||{}; PAY=pay;
+  if(full||before!==JSON.stringify([ME,PAY])) drawDashboard();
+}
+
+function banner(){
+  const s=ME.status;
+  if(s==='pending') return `<div class="banner pending"><b>Application received — waiting for approval</b>We'll email ${esc(ME.email)} once an admin has checked your details. You can't receive payments until then.</div>`;
+  if(s==='approved') return `<div class="banner approved"><b>You're an approved agent</b>Switch online when you're ready to receive payments. Switch offline when you're not — customers won't be sent to you.</div>`;
+  if(s==='suspended') return `<div class="banner bad"><b>Your agent account is suspended</b>${esc(ME.statusReason||'Contact the admin for details.')}</div>`;
+  return `<div class="banner bad"><b>Application not approved</b>${esc(ME.statusReason||'')}</div>`;
+}
+
+function drawDashboard(){
+  const approved=ME.status==='approved';
+  const canOn=approved&&(ME.accounts||[]).some(a=>a.approved&&a.active!==false);
+  const bal=Object.entries(BAL);
+  $('#app').innerHTML=`
+    <div class="card"><h1 style="font-size:23px">Hi, ${esc(ME.fullName.split(' ')[0])}</h1>${banner()}
+      <div class="switch ${ME.online?'on':''} ${canOn||ME.online?'':'dis'}" id="sw" role="switch" aria-checked="${!!ME.online}" tabindex="0">
+        <span class="t"></span><span><b>${ME.online?'Online — receiving payments':'Offline'}</b><small>${approved?(canOn?(ME.online?'Customers can be sent to your accounts.':'Tap to start receiving payments.'):'Switch on an approved account below first.'):'Available once you are approved.'}</small></span></div>
+      <div class="msg" id="swMsg" role="alert"></div></div>
+
+    <div class="card"><h2>Payments to confirm ${PAY.pending.length?`<span class="tag wait">${PAY.pending.length}</span>`:''}</h2>
+      ${PAY.pending.length?PAY.pending.map(payCard).join(''):'<p class="muted">Nothing waiting. When a customer says they paid into your account it appears here, and we email you.</p>'}
+      <div class="msg" id="payMsg" role="alert"></div></div>
+
+    <div class="card"><h2>Your balance</h2>
+      ${bal.length?`<div class="bal">${bal.map(([c,b])=>`<div><small>You owe KassifyPay (${c})</small><div class="v">${fmt(b.owed,c)}</div><div class="s">Collected ${fmt(b.collected,c)} from ${b.count} payment${b.count!==1?'s':''} · handed over ${fmt(b.settled,c)}</div></div>`).join('')}</div>`:'<p class="muted">No confirmed payments yet.</p>'}
+      <p class="muted" style="margin-top:10px">Money customers send to you belongs to KassifyPay. The admin records each handover here.</p></div>
+
+    <div class="card"><h2>Your accounts</h2>
+      <table class="list">${(ME.accounts||[]).map(a=>`<tr>
+        <td>${a.country==='NG'?'🇳🇬':'🇬🇭'} <b>${esc(a.bankName)}</b><br><span class="mono">${esc(a.accountNumber)}</span> · ${esc(a.accountName)}</td>
+        <td>${a.approved?'<span class="tag ok">Approved</span>':'<span class="tag wait">Waiting for approval</span>'}</td>
+        <td style="text-align:right;white-space:nowrap"><button class="btn ghost sm" data-act="${esc(a.id)}" data-on="${a.active===false?1:0}">${a.active===false?'Switch on':'Switch off'}</button>
+          <button class="link" data-del="${esc(a.id)}">Remove</button></td></tr>`).join('')}</table>
+      ${(ME.accounts||[]).length<OPT.maxAccounts&&ME.status!=='rejected'?(newAcc?`<div id="newAccBox" style="margin-top:14px">${accFields(newAcc,0).replace('Account 1','New account')}<div style="display:flex;gap:8px"><button class="btn sm" id="saveAcc">Add account</button><button class="btn ghost sm" id="cancelAcc">Cancel</button></div><p class="muted" style="margin-top:8px">New accounts are used once an admin approves them.</p></div>`:'<button class="btn ghost sm" id="addAcc2" style="margin-top:12px">+ Add an account</button>'):''}
+      <div class="msg" id="accMsg" role="alert"></div></div>
+
+    <div class="card"><h2>History</h2>
+      ${PAY.history.length?`<table class="list">${PAY.history.map(p=>`<tr><td class="mono">${fmt(p.amount,p.currency)}</td><td>${esc(p.payerName||'—')}<br><span class="muted">${esc(p.account.bankName)} · ${esc(p.account.accountNumber)}</span></td><td>${p.status==='success'?'<span class="tag ok">Received</span>':'<span class="tag bad">Not received</span>'}${p.decidedBy==='admin'?' <span class="muted">by admin</span>':''}</td><td class="muted">${ago(p.paidAt||p.notifiedAt||p.createdAt)}</td></tr>`).join('')}</table>`:'<p class="muted">No payments yet.</p>'}</div>`;
+  bindDashboard();
+}
+
+function payCard(p){
+  return `<div class="pay"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><span class="amt">${fmt(p.amount,p.currency)}</span><span class="muted">${p.notifiedAt?ago(p.notifiedAt):''}</span></div>
+    <div class="kv"><span>Paid into</span><span>${esc(p.account.bankName)} · <span class="mono">${esc(p.account.accountNumber)}</span></span>
+      <span>Sender</span><span>${esc(p.payerName||'—')}</span>
+      ${p.payerNumber?`<span>Paid from</span><span class="mono">${esc(p.payerNumber)}</span>`:''}
+      ${p.transferReference?`<span>Transaction ref</span><span class="mono">${esc(p.transferReference)}</span>`:''}
+      <span>Reference</span><span class="mono">${esc(p.reference)}</span></div>
+    <p class="muted" style="margin-bottom:10px">Check your ${p.account.kind==='momo'?'MoMo wallet':'bank account'} for exactly ${fmt(p.amount,p.currency)} before you tap Received.</p>
+    <div class="acts">${p.hasReceipt?`<button class="btn ghost sm" data-shot="${esc(p.reference)}">View screenshot</button>`:''}
+      <button class="btn mint sm" data-yes="${esc(p.reference)}">Received ✓</button>
+      <button class="btn coral sm" data-no="${esc(p.reference)}">Not received</button></div></div>`;
+}
+
+function bindDashboard(){
+  const sw=$('#sw');
+  const toggle=async()=>{
+    if(sw.classList.contains('dis')) return;
+    const m=$('#swMsg'); m.textContent='';
+    try{ const d=await api('POST','/api/agent/online',{online:!ME.online}); ME=d.agent; drawDashboard(); }catch(e){ m.textContent=e.message; }
+  };
+  sw.addEventListener('click',toggle); sw.addEventListener('keydown',e=>{ if(e.key===' '||e.key==='Enter'){ e.preventDefault(); toggle(); } });
+  document.querySelectorAll('[data-yes]').forEach(b=>b.addEventListener('click',()=>decide(b,'received')));
+  document.querySelectorAll('[data-no]').forEach(b=>b.addEventListener('click',()=>decide(b,'not-received')));
+  document.querySelectorAll('[data-shot]').forEach(b=>b.addEventListener('click',async()=>{
+    b.disabled=true;
+    try{ const {dataUrl}=await api('GET',`/api/agent/charges/${encodeURIComponent(b.dataset.shot)}/receipt`);
+      const ov=document.createElement('div'); ov.className='ov'; const img=document.createElement('img'); img.src=dataUrl; img.alt='Receipt screenshot'; ov.appendChild(img);
+      ov.addEventListener('click',()=>ov.remove()); document.body.appendChild(ov);
+    }catch(e){ $('#payMsg').textContent=e.message; }
+    b.disabled=false;
+  }));
+  document.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',async()=>{
+    try{ const d=await api('POST',`/api/agent/accounts/${encodeURIComponent(b.dataset.act)}/active`,{active:b.dataset.on==='1'}); ME=d.agent; drawDashboard(); }catch(e){ $('#accMsg').textContent=e.message; }
+  }));
+  document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{
+    if(!confirm('Remove this account? Customers will no longer be sent to it.')) return;
+    try{ const d=await api('POST',`/api/agent/accounts/${encodeURIComponent(b.dataset.del)}/remove`,{}); ME=d.agent; drawDashboard(); }catch(e){ $('#accMsg').textContent=e.message; }
+  }));
+  const add=$('#addAcc2'); if(add) add.addEventListener('click',()=>{ newAcc={type:'gh_momo',network:'MTN',bankName:'',accountNumber:'',accountName:''}; drawDashboard(); });
+  const box=$('#newAccBox');
+  if(box){
+    const list=[newAcc]; bindAccInputs(box,list,()=>{ newAcc=list[0]; drawDashboard(); });
+    $('#cancelAcc').addEventListener('click',()=>{ newAcc=null; drawDashboard(); });
+    $('#saveAcc').addEventListener('click',async()=>{
+      try{ const d=await api('POST','/api/agent/accounts',newAcc); ME=d.agent; newAcc=null; drawDashboard(); const m=$('#accMsg'); m.className='msg ok'; m.textContent='Account added — waiting for approval.'; }
+      catch(e){ $('#accMsg').textContent=e.message; }
+    });
+  }
+}
+
+async function decide(btn,what){
+  const ref=btn.dataset.yes||btn.dataset.no;
+  let body={};
+  if(what==='received'){ if(!confirm('Confirm you can SEE this money in your account? This cannot be undone.')) return; }
+  else { const r=prompt('Why? (the customer sees this)','Payment not received.'); if(r===null) return; body={reason:r}; }
+  btn.closest('.pay').querySelectorAll('button').forEach(b=>b.disabled=true);
+  try{ await api('POST',`/api/agent/charges/${encodeURIComponent(ref)}/${what}`,body); await refresh(true); }
+  catch(e){ $('#payMsg').textContent=e.message; btn.closest('.pay').querySelectorAll('button').forEach(b=>b.disabled=false); }
+}
+
+/* ---------- start ---------- */
+(async()=>{
+  try{ OPT=await api('GET','/api/agent/options'); }catch(e){}
+  if(token) showDashboard(); else showPublic();
+})();
+</script>
+</body>
+</html>

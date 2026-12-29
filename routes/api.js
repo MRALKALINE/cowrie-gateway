@@ -7,7 +7,7 @@ const payments = require('../lib/payments');
 const nalopay = require('../lib/nalopay');
 const mcash = require('../lib/mcash');
 const webhooks = require('../lib/webhooks');
-const { sendOtp, sendKycApproved, sendKycRejected, sendPendingTransferAlert, sendDepositAlert, sendMerchantDepositNotice, sendPayoutRequestAlert, sendPartnerPayoutAlert, sendSupportMessageAlert, sendSupportReplyNotice } = require('../lib/email');
+const { sendAgentApplicationAlert, sendAgentDecision, sendAgentPaymentAlert, sendOtp, sendKycApproved, sendKycRejected, sendPendingTransferAlert, sendDepositAlert, sendMerchantDepositNotice, sendPayoutRequestAlert, sendPartnerPayoutAlert, sendSupportMessageAlert, sendSupportReplyNotice } = require('../lib/email');
 const fx = require('../lib/fx');
 const fees = require('../lib/fees');
 const partners = require('../lib/partners');
@@ -1702,10 +1702,48 @@ router.put('/admin/momo-numbers', writeLimiter, requireAdminAuth, ah(async (req,
    (as bankAccount, so the transfer confirmation, the admin Confirmations card
    and the alert email all work unchanged). The payer can switch network
    until they confirm sending; after that the assignment is fixed. */
+/* Every account a payer may be sent to, already in the shape stored on the
+   charge as bankAccount: the owner's own MoMo numbers and bank accounts, plus
+   those of agents who are approved AND online (and whose account was approved
+   and is switched on). way is a MoMo network, or 'Bank transfer'. An agent's
+   account carries agentId / agentName, which is how the agent's dashboard
+   finds the payments it must confirm. */
+async function receivingPool(currency, way) {
+  const out = [];
+  const agentsLive = await store.agents.live();
+  const agentAccs = (pred) => agentsLive.flatMap((ag) => (ag.accounts || [])
+    .filter((a) => a.approved && a.active !== false && pred(a))
+    .map((a) => ({ ...a, agentId: ag.id, agentName: ag.fullName })));
+  if (way === 'Bank transfer') {
+    ((await store.settings.get('bank_accounts')) || [])
+      .filter((a) => a.active !== false && a.currency === currency)
+      .forEach((a) => out.push({ id: a.id, kind: 'bank', ...publicBankAccount(a) }));
+    agentAccs((a) => a.kind === 'bank' && a.currency === currency).forEach((a) => out.push({
+      id: a.id, kind: 'bank', bankName: a.bankName, accountNumber: a.accountNumber, accountName: a.accountName,
+      currency, agentId: a.agentId, agentName: a.agentName,
+    }));
+  } else if (currency === 'GHS' && MOMO_NETWORKS.includes(way)) {
+    ((await store.settings.get('momo_numbers')) || [])
+      .filter((n) => n.active !== false && n.network === way)
+      .forEach((n) => out.push({ id: n.id, kind: 'momo', network: n.network, bankName: `${n.network} Mobile Money`,
+        accountNumber: n.number, accountName: n.accountName, currency: 'GHS' }));
+    agentAccs((a) => a.kind === 'momo' && a.network === way).forEach((a) => out.push({
+      id: a.id, kind: 'momo', network: a.network, bankName: `${a.network} Mobile Money`,
+      accountNumber: a.accountNumber, accountName: a.accountName, currency: 'GHS', agentId: a.agentId, agentName: a.agentName,
+    }));
+  }
+  return out;
+}
+
 router.get('/charges/:reference/momo', payLimiter, loadCharge, ah(async (req, res) => {
   let charge = req.charge;
-  const all = ((await store.settings.get('momo_numbers')) || []).filter((n) => n.active !== false);
-  const networks = MOMO_NETWORKS.filter((net) => all.some((n) => n.network === net));
+  const pools = {};
+  for (const net of MOMO_NETWORKS) pools[net] = await receivingPool('GHS', net);
+  const all = MOMO_NETWORKS.flatMap((net) => pools[net]);
+  const networks = MOMO_NETWORKS.filter((net) => pools[net].length);
+  /* Ghana bank transfer is offered beside MoMo once any cedi bank account
+     (the owner's or an online agent's) is available. */
+  const bank = (charge.currency || 'GHS') === 'GHS' && (await receivingPool('GHS', 'Bank transfer')).length > 0;
   const view = (c) => (c.bankAccount && c.bankAccount.kind === 'momo')
     ? { network: c.bankAccount.network, number: c.bankAccount.accountNumber, accountName: c.bankAccount.accountName }
     : null;
@@ -1715,23 +1753,20 @@ router.get('/charges/:reference/momo', payLimiter, loadCharge, ah(async (req, re
      one number at random across every active network, no choice asked. */
   const any = String(req.query.network || '').toLowerCase() === 'any';
   const network = any ? null : MOMO_NETWORKS.find((x) => x.toLowerCase() === String(req.query.network || '').toLowerCase());
-  if (!any && !network) return res.json({ networks, account: view(charge) });
+  if (!any && !network) return res.json({ networks, bank, account: view(charge) });
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = view(charge);
-    if (current && (any || current.network === network || charge.transferNotified)) return res.json({ networks, account: current });
-    if (charge.status !== 'pending') return res.json({ networks, account: current });
+    if (current && (any || current.network === network || charge.transferNotified)) return res.json({ networks, bank, account: current });
+    if (charge.status !== 'pending') return res.json({ networks, bank, account: current });
     const pool = any ? all : all.filter((n) => n.network === network);
     if (!pool.length) {
-      if (any) return res.json({ networks, account: null });
+      if (any) return res.json({ networks, bank, account: null });
       throw Object.assign(new Error(`No ${network} number is available right now. Choose another network.`), { status: 404 });
     }
     const pick = pool[crypto.randomInt(pool.length)];
-    charge.bankAccount = {
-      id: pick.id, kind: 'momo', network: pick.network,
-      bankName: `${pick.network} Mobile Money`, accountNumber: pick.number, accountName: pick.accountName, currency: 'GHS',
-    };
-    if (await store.charges.update(charge)) return res.json({ networks, account: view(charge) });
+    charge.bankAccount = { ...pick };
+    if (await store.charges.update(charge)) return res.json({ networks, bank, account: view(charge) });
     charge = await store.charges.byReference(charge.reference);
   }
   throw Object.assign(new Error('Could not assign a number. Try again.'), { status: 409 });
@@ -1756,11 +1791,14 @@ router.get('/charges/:reference/bank-account', payLimiter, loadCharge, ah(async 
     if (charge.bankAccount && charge.bankAccount.kind === 'momo') return res.json({ account: null });
     if (charge.bankAccount) return res.json({ account: publicBankAccount(charge.bankAccount) });
     if (charge.status !== 'pending') return res.json({ account: null });
-    const all = (await store.settings.get('bank_accounts')) || [];
-    const active = all.filter(a => a.active !== false && a.currency === currency);
+    /* Agents' Nigerian accounts join this pool; for cedi charges this older
+       route keeps to the owner's accounts — Ghana payers choose bank transfer
+       on the pick screen (POST /direct) instead. */
+    let active = await receivingPool(currency, 'Bank transfer');
+    if (currency !== 'NGN') active = active.filter((a) => !a.agentId);
     if (!active.length) return res.json({ account: null });
     const pick = active[crypto.randomInt(active.length)];
-    charge.bankAccount = { id: pick.id, ...publicBankAccount(pick) };
+    charge.bankAccount = { ...pick };
     if (await store.charges.update(charge)) return res.json({ account: publicBankAccount(charge.bankAccount) });
     /* Lost a race with another write (a second tab, a poll) — reload and use
        whatever account that write assigned, or try again. */
@@ -1811,17 +1849,23 @@ router.post('/charges/:reference/direct', payLimiter, loadCharge, ah(async (req,
   let number = String(b.number || '').replace(/[\s()-]/g, '');
 
   let way, pool;
-  if (currency === 'GHS') {
+  const ghBank = currency === 'GHS' && String(b.way || '').toLowerCase() === 'bank transfer';
+  if (ghBank) {
+    way = 'Bank transfer';
+    if (!/^\d{8,16}$/.test(number)) throw directErr('Enter the bank account number you will pay from.');
+    pool = await receivingPool('GHS', way);
+    if (!pool.length) throw directErr('No bank account is available right now. Choose another way to pay.', 404);
+  } else if (currency === 'GHS') {
     way = MOMO_NETWORKS.find((x) => x.toLowerCase() === String(b.way || '').toLowerCase());
     if (!way) throw directErr('Choose how you want to pay.');
     if (/^\+?233\d{9}$/.test(number)) number = '0' + number.slice(-9);
     if (!/^0\d{9}$/.test(number)) throw directErr(`Enter your ${way} number, e.g. 024 123 4567.`);
-    pool = ((await store.settings.get('momo_numbers')) || []).filter((n) => n.active !== false && n.network === way);
+    pool = await receivingPool('GHS', way);
     if (!pool.length) throw directErr(`No ${way} number is available right now. Choose another way to pay.`, 404);
   } else if (currency === 'NGN') {
     way = 'Bank transfer';
     if (!/^\d{10}$/.test(number)) throw directErr('Enter the 10-digit account number you will pay from.');
-    pool = ((await store.settings.get('bank_accounts')) || []).filter((a) => a.active !== false && a.currency === 'NGN');
+    pool = await receivingPool('NGN', way);
     if (!pool.length) throw directErr('No bank account is available right now. Please try again shortly.', 404);
   } else {
     throw directErr('This payment cannot be paid this way.');
@@ -1833,15 +1877,10 @@ router.post('/charges/:reference/direct', payLimiter, loadCharge, ah(async (req,
     /* Keep the number already given if it fits the chosen way — a reload or a
        second tap must not hand the payer a different account. */
     const cur = charge.bankAccount;
-    const keep = cur && (currency === 'GHS' ? (cur.kind === 'momo' && cur.network === way) : cur.kind !== 'momo')
-      && pool.some((p) => p.id === cur.id);
-    if (!keep) {
-      const pick = pool[crypto.randomInt(pool.length)];
-      charge.bankAccount = currency === 'GHS'
-        ? { id: pick.id, kind: 'momo', network: pick.network, bankName: `${pick.network} Mobile Money`,
-            accountNumber: pick.number, accountName: pick.accountName, currency: 'GHS' }
-        : { id: pick.id, ...publicBankAccount(pick) };
-    }
+    /* Only if it is still in the pool: an agent who went offline (or was
+       suspended) since the page first loaded must not be handed out. */
+    const keep = cur && pool.some((p) => p.id === cur.id);
+    if (!keep) charge.bankAccount = { ...pool[crypto.randomInt(pool.length)] };
     charge.payerName = name;
     charge.payerNumber = number;
     charge.directWay = way;
@@ -1942,10 +1981,29 @@ router.post('/charges/:reference/notify-transfer', payLimiter, loadCharge, ah(as
     charge.hasReceipt = true;
   }
   charge.transferNotified = true;
+  charge.notifiedAt = Date.now();
   /* A concurrent write (the checkout's status poll) would otherwise drop the
      sender details silently; failing lets the checkout resubmit them. */
   if (!(await store.charges.update(charge))) {
     throw Object.assign(new Error('Please tap the button again.'), { status: 409 });
+  }
+  /* Paid into an agent's account: the agent is the one who can see it, so
+     they are told to check and confirm it. */
+  const ba = charge.bankAccount;
+  if (ba && ba.agentId) {
+    const agent = await store.agents.byId(ba.agentId);
+    if (agent) {
+      sendAgentPaymentAlert(agent.email, {
+        reference: charge.reference,
+        amount: fees.payableAmount(charge),
+        currency: charge.currency || 'GHS',
+        payerName: charge.payerName || null,
+        payerNumber: charge.payerNumber || null,
+        transferReference: charge.transferReference || null,
+        account: `${ba.bankName} · ${ba.accountNumber}`,
+        receipt,
+      }).catch((err) => console.warn('[agent-alert]', err.message));
+    }
   }
   const toList = await adminEmails();
   if (toList.length) {
@@ -1992,32 +2050,45 @@ router.get('/admin/diagnostics/ip', requireAdminAuth, (req, res) => {
 /* The counterpart to mark-paid: the admin checked the bank and the transfer
    never arrived. The charge fails with the admin's reason, which the payer's
    checkout shows if it is still open, and the merchant gets charge.failed. */
+/* Shared by the admin and by an agent confirming a payment into their own
+   account. `by` is { type: 'admin'|'agent', id, name } and is kept on the
+   charge so the record shows who decided. */
+async function rejectCharge(charge, reason, by) {
+  if (charge.status === 'success') throw Object.assign(new Error('Charge is already paid — it cannot be rejected.'), { status: 409 });
+  if (charge.status === 'failed') throw Object.assign(new Error('Charge is already rejected or failed.'), { status: 409 });
+  charge.status = 'failed';
+  charge.failure = { message: reason, rejectedBy: by.type === 'admin' ? (by.name || 'admin') : `agent ${by.name}` };
+  charge.decidedBy = by;
+  charge.rejectedAt = Date.now();
+  charge.updatedAt = Date.now();
+  /* Deliberate human decision — same reasoning as mark-paid. */
+  await store.charges.forceUpdate(charge);
+  console.log(`[${by.type}] ${by.name} rejected ${charge.reference}: ${reason}`);
+  const merchant = await store.merchants.byId(charge.merchantId);
+  if (merchant) webhooks.emit(merchant, 'charge.failed', charge).catch(() => {});
+  return charge;
+}
+
 router.post('/admin/charges/:reference/reject', writeLimiter, requireAdminAuth, ah(async (req, res) => {
   const charge = await store.charges.byReference(req.params.reference);
   if (!charge) throw Object.assign(new Error('Charge not found.'), { status: 404 });
-  if (charge.status === 'success') throw Object.assign(new Error('Charge is already paid — it cannot be rejected.'), { status: 409 });
-  if (charge.status === 'failed') throw Object.assign(new Error('Charge is already rejected or failed.'), { status: 409 });
   const reason = String((req.body && req.body.reason) || '').trim().slice(0, 200) || 'Payment not received.';
-  charge.status = 'failed';
-  charge.failure = { message: reason, rejectedBy: req.adminEmail || 'admin' };
-  charge.rejectedAt = Date.now();
-  charge.updatedAt = Date.now();
-  /* Deliberate admin decision — same reasoning as mark-paid. */
-  await store.charges.forceUpdate(charge);
-  console.log(`[admin] ${req.adminEmail} rejected ${charge.reference}: ${reason}`);
-  const merchant = await store.merchants.byId(charge.merchantId);
-  if (merchant) webhooks.emit(merchant, 'charge.failed', charge).catch(() => {});
-  res.json({ charge });
+  res.json({ charge: await rejectCharge(charge, reason, { type: 'admin', name: req.adminEmail || 'admin' }) });
 }));
 
 router.post('/admin/charges/:reference/mark-paid', writeLimiter, requireAdminAuth, ah(async (req, res) => {
   const charge = await store.charges.byReference(req.params.reference);
   if (!charge) throw Object.assign(new Error('Charge not found.'), { status: 404 });
+  res.json({ charge: await markChargePaid(charge, { type: 'admin', name: req.adminEmail || 'admin' }) });
+}));
+
+async function markChargePaid(charge, by) {
   if (charge.status === 'success') throw Object.assign(new Error('Charge is already marked as paid.'), { status: 409 });
   charge.status = 'success';
   charge.paidAt = Date.now();
   charge.method = charge.method || 'bank_transfer';
   charge.updatedAt = Date.now();
+  charge.decidedBy = by;
   charge.successEmailSent = true;
   /* Deliberate admin override — must land even against a concurrent poll. */
   await store.charges.forceUpdate(charge);
@@ -2039,8 +2110,8 @@ router.post('/admin/charges/:reference/mark-paid', writeLimiter, requireAdminAut
       }
     }
   }
-  res.json({ charge });
-}));
+  return charge;
+}
 
 /* ========================= Nalopay integration ========================== */
 
@@ -3140,6 +3211,331 @@ router.delete('/admin/gateways/:id', writeLimiter, requireAdminAuth, ah(async (r
   if (id === 'nalopay') nalopay.configureKeys(null);
   if (id === 'mcash') mcash.configureKeys(null);
   res.json({ ok: true });
+}));
+
+/* ========================= Agents =========================
+   People who apply on /agent to receive payments into their own Ghana or
+   Nigeria bank accounts, or Ghana MoMo wallets.
+     - An application is 'pending' until an admin approves it; nothing of
+       theirs reaches checkout before then.
+     - An approved agent switches themselves Online / Offline. Only online
+       agents' approved, switched-on accounts join the pool (receivingPool).
+     - A payment into an agent's account is confirmed by that agent
+       (Received / Not received); the admin can still decide it instead.
+     - The money sits in the agent's account, so the gateway keeps what each
+       agent has collected and what the admin has recorded as handed over:
+       the difference is what the agent owes.
+   Accounts added after approval wait for the admin to approve them, so an
+   approved agent cannot quietly swap in someone else's account. */
+const GH_BANKS = [
+  'Absa Bank Ghana','Access Bank Ghana','Agricultural Development Bank','Bank of Africa Ghana','CalBank',
+  'Consolidated Bank Ghana','Ecobank Ghana','Fidelity Bank Ghana','First Atlantic Bank','First National Bank Ghana',
+  'GCB Bank','Guaranty Trust Bank Ghana','National Investment Bank','OmniBSIC Bank','Prudential Bank',
+  'Republic Bank Ghana','Societe Generale Ghana','Stanbic Bank Ghana','Standard Chartered Bank Ghana',
+  'United Bank for Africa Ghana','Universal Merchant Bank','Zenith Bank Ghana',
+];
+const MAX_AGENT_ACCOUNTS = 6;
+const agentErr = (msg, status = 400) => Object.assign(new Error(msg), { status });
+
+/* One account as the agent typed it → the stored form, or a clear error. */
+function cleanAgentAccount(a) {
+  const type = String((a && a.type) || '').toLowerCase();
+  const accountName = String(a.accountName || '').trim().replace(/\s+/g, ' ').slice(0, 100);
+  const num = String(a.accountNumber || '').replace(/[\s-]/g, '');
+  if (accountName.length < 2) throw agentErr('Each account needs the name registered on it.');
+  const base = { id: genId('agac_'), accountName, active: true, approved: false, addedAt: Date.now() };
+  if (type === 'gh_momo') {
+    const network = MOMO_NETWORKS.find((x) => x.toLowerCase() === String(a.network || '').toLowerCase());
+    if (!network) throw agentErr(`Choose the MoMo network (${MOMO_NETWORKS.join(', ')}).`);
+    const n = /^\+?233\d{9}$/.test(num) ? '0' + num.slice(-9) : num;
+    if (!/^0\d{9}$/.test(n)) throw agentErr(`${num || 'The MoMo number'} is not a valid 10-digit Ghana number (e.g. 024 123 4567).`);
+    return { ...base, kind: 'momo', country: 'GH', currency: 'GHS', network, bankName: `${network} Mobile Money`, accountNumber: n };
+  }
+  if (type === 'gh_bank') {
+    const bankName = GH_BANKS.find((x) => x === a.bankName);
+    if (!bankName) throw agentErr('Choose your Ghana bank from the list.');
+    if (!/^\d{8,16}$/.test(num)) throw agentErr('A Ghana bank account number is 8 to 16 digits.');
+    return { ...base, kind: 'bank', country: 'GH', currency: 'GHS', bankName, accountNumber: num };
+  }
+  if (type === 'ng_bank') {
+    const bankName = NG_BANKS.find((x) => x === a.bankName);
+    if (!bankName) throw agentErr('Choose your Nigerian bank from the list.');
+    if (!/^\d{10}$/.test(num)) throw agentErr('A Nigerian account number is 10 digits.');
+    return { ...base, kind: 'bank', country: 'NG', currency: 'NGN', bankName, accountNumber: num };
+  }
+  throw agentErr('Choose the account type: Ghana MoMo, Ghana bank or Nigeria bank.');
+}
+
+/* The same account number must not belong to two agents, or to the owner. */
+async function assertAccountsFree(accounts, exceptAgentId) {
+  const taken = new Set();
+  for (const ag of await store.agents.all()) {
+    if (ag.id === exceptAgentId || ag.status === 'rejected') continue;
+    (ag.accounts || []).forEach((x) => taken.add(x.accountNumber));
+  }
+  ((await store.settings.get('bank_accounts')) || []).forEach((x) => taken.add(String(x.accountNumber)));
+  ((await store.settings.get('momo_numbers')) || []).forEach((x) => taken.add(String(x.number)));
+  const seen = new Set();
+  for (const a of accounts) {
+    if (taken.has(a.accountNumber) || seen.has(a.accountNumber)) {
+      throw agentErr(`The account ${a.accountNumber} is already registered. Use a different account.`, 409);
+    }
+    seen.add(a.accountNumber);
+  }
+}
+
+function publicAgent(a) {
+  const { passwordHash, ...rest } = a;
+  return rest;
+}
+
+/* What the agent has taken in (confirmed payments into their accounts, fee
+   included — that is what the payer sent) and what the admin has recorded as
+   handed over, per currency. */
+async function agentBalances(agent, charges) {
+  const list = charges || await store.charges.forAgent(agent.id, 5000);
+  const out = {};
+  const row = (c) => (out[c] = out[c] || { collected: 0, settled: 0, owed: 0, count: 0 });
+  list.filter((c) => c.status === 'success').forEach((c) => {
+    const r = row(c.currency || 'GHS'); r.collected += fees.payableAmount(c); r.count++;
+  });
+  (agent.settlements || []).forEach((s) => { row(s.currency).settled += s.amount; });
+  Object.values(out).forEach((r) => { r.owed = r.collected - r.settled; });
+  return out;
+}
+
+function agentPaymentView(c) {
+  const a = c.bankAccount || {};
+  return {
+    reference: c.reference,
+    amount: fees.payableAmount(c),
+    currency: c.currency || 'GHS',
+    status: c.status,
+    payerName: c.payerName || null,
+    payerNumber: c.payerNumber || null,
+    transferReference: c.transferReference || null,
+    hasReceipt: !!c.hasReceipt,
+    account: { kind: a.kind || 'bank', bankName: a.bankName, accountNumber: a.accountNumber },
+    notifiedAt: c.notifiedAt || null,
+    createdAt: c.createdAt,
+    paidAt: c.paidAt || null,
+    failure: c.failure ? c.failure.message : null,
+    decidedBy: c.decidedBy ? c.decidedBy.type : null,
+  };
+}
+
+async function requireAgent(req, res, next) {
+  try {
+    const header = req.headers.authorization || '';
+    const payload = header.startsWith('Bearer ') && verifyToken(header.slice(7));
+    const agent = payload && payload.role === 'agent' && await store.agents.byId(payload.sub);
+    if (!agent) return next(agentErr('Please log in again.', 401));
+    req.agent = agent;
+    next();
+  } catch (e) { next(e); }
+}
+const agentToken = (agent) => signToken({ sub: agent.id, role: 'agent', exp: Date.now() + cfg.TOKEN_TTL_MS });
+
+/* Bank lists for the application form. */
+router.get('/agent/options', (req, res) => {
+  res.json({ networks: MOMO_NETWORKS, ghBanks: GH_BANKS, ngBanks: NG_BANKS, maxAccounts: MAX_AGENT_ACCOUNTS });
+});
+
+router.post('/agent/apply', authLimiter, ah(async (req, res) => {
+  const b = req.body || {};
+  const fullName = String(b.fullName || '').trim().replace(/\s+/g, ' ').slice(0, 100);
+  const email = String(b.email || '').trim().toLowerCase().slice(0, 200);
+  const phone = String(b.phone || '').replace(/[\s()-]/g, '').slice(0, 20);
+  const password = String(b.password || '');
+  if (fullName.length < 2) throw agentErr('Enter your full name.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw agentErr('Enter a valid email address.');
+  if (!/^\+?\d{9,15}$/.test(phone)) throw agentErr('Enter a valid phone number.');
+  if (password.length < 8) throw agentErr('Choose a password of at least 8 characters.');
+  if (b.agree !== true) throw agentErr('Tick the box to accept the agent terms.');
+  const raw = Array.isArray(b.accounts) ? b.accounts : [];
+  if (!raw.length) throw agentErr('Add at least one bank or MoMo account.');
+  if (raw.length > MAX_AGENT_ACCOUNTS) throw agentErr(`At most ${MAX_AGENT_ACCOUNTS} accounts.`);
+  const accounts = raw.map(cleanAgentAccount);
+  if (await store.agents.byEmail(email)) throw agentErr('An agent with this email already exists. Log in instead.', 409);
+  await assertAccountsFree(accounts, null);
+  const agent = {
+    id: genId('agt_'), email, fullName, phone, passwordHash: hashPassword(password),
+    status: 'pending', online: false, accounts, settlements: [],
+    agreedAt: Date.now(), createdAt: Date.now(),
+  };
+  if (!(await store.agents.insert(agent))) throw agentErr('An agent with this email already exists. Log in instead.', 409);
+  adminEmails().then((to) => to.length && sendAgentApplicationAlert(to, agent))
+    .catch((err) => console.warn('[agent-apply-alert]', err.message));
+  res.status(201).json({ token: agentToken(agent), agent: publicAgent(agent) });
+}));
+
+router.post('/agent/login', authLimiter, ah(async (req, res) => {
+  const { email, password } = req.body || {};
+  const agent = email && await store.agents.byEmail(String(email).trim());
+  if (!agent || !verifyPassword(String(password || ''), agent.passwordHash)) throw agentErr('Wrong email or password.', 401);
+  res.json({ token: agentToken(agent), agent: publicAgent(agent) });
+}));
+
+router.get('/agent/me', requireAgent, ah(async (req, res) => {
+  const charges = await store.charges.forAgent(req.agent.id, 5000);
+  res.json({ agent: publicAgent(req.agent), balances: await agentBalances(req.agent, charges) });
+}));
+
+router.post('/agent/online', writeLimiter, requireAgent, ah(async (req, res) => {
+  const online = req.body && req.body.online === true;
+  const agent = await store.agents.patch(req.agent.id, (a) => {
+    if (online && a.status !== 'approved') throw agentErr('You can go online once an admin approves your application.', 403);
+    if (online && !(a.accounts || []).some((x) => x.approved && x.active !== false)) {
+      throw agentErr('Switch on at least one approved account first.', 400);
+    }
+    a.online = online;
+    a.lastOnlineChange = Date.now();
+  });
+  res.json({ agent: publicAgent(agent) });
+}));
+
+router.post('/agent/accounts', writeLimiter, requireAgent, ah(async (req, res) => {
+  const acc = cleanAgentAccount(req.body || {});
+  await assertAccountsFree([acc], req.agent.id);
+  const agent = await store.agents.patch(req.agent.id, (a) => {
+    if (a.status === 'rejected') throw agentErr('This application was not approved.', 403);
+    if ((a.accounts || []).length >= MAX_AGENT_ACCOUNTS) throw agentErr(`At most ${MAX_AGENT_ACCOUNTS} accounts.`);
+    if ((a.accounts || []).some((x) => x.accountNumber === acc.accountNumber)) throw agentErr('You already added this account.', 409);
+    a.accounts = [...(a.accounts || []), acc];
+  });
+  adminEmails().then((to) => to.length && sendAgentApplicationAlert(to, { ...agent, accounts: [acc], fullName: `${agent.fullName} (new account)` }))
+    .catch(() => {});
+  res.status(201).json({ agent: publicAgent(agent) });
+}));
+
+router.post('/agent/accounts/:id/active', writeLimiter, requireAgent, ah(async (req, res) => {
+  const active = req.body && req.body.active === true;
+  const agent = await store.agents.patch(req.agent.id, (a) => {
+    const acc = (a.accounts || []).find((x) => x.id === req.params.id);
+    if (!acc) throw agentErr('Account not found.', 404);
+    acc.active = active;
+    /* No account left to receive into: stop being handed out. */
+    if (!(a.accounts || []).some((x) => x.approved && x.active !== false)) a.online = false;
+  });
+  res.json({ agent: publicAgent(agent) });
+}));
+
+router.post('/agent/accounts/:id/remove', writeLimiter, requireAgent, ah(async (req, res) => {
+  const agent = await store.agents.patch(req.agent.id, (a) => {
+    const before = (a.accounts || []).length;
+    a.accounts = (a.accounts || []).filter((x) => x.id !== req.params.id);
+    if (a.accounts.length === before) throw agentErr('Account not found.', 404);
+    if (!a.accounts.some((x) => x.approved && x.active !== false)) a.online = false;
+  });
+  res.json({ agent: publicAgent(agent) });
+}));
+
+router.get('/agent/payments', requireAgent, ah(async (req, res) => {
+  const list = (await store.charges.forAgent(req.agent.id, 300)).filter((c) => c.transferNotified);
+  res.json({
+    pending: list.filter((c) => c.status === 'pending').map(agentPaymentView),
+    history: list.filter((c) => c.status !== 'pending').slice(0, 100).map(agentPaymentView),
+  });
+}));
+
+/* The charge, if it was paid into one of this agent's accounts. */
+async function agentCharge(req) {
+  const c = await store.charges.byReference(req.params.reference);
+  if (!c || !c.bankAccount || c.bankAccount.agentId !== req.agent.id) throw agentErr('Payment not found.', 404);
+  return c;
+}
+
+router.get('/agent/charges/:reference/receipt', requireAgent, ah(async (req, res) => {
+  await agentCharge(req);
+  const r = await store.receipts.get(req.params.reference);
+  if (!r) throw agentErr('No screenshot was uploaded for this payment.', 404);
+  res.set('Cache-Control', 'no-store');
+  res.json({ mime: r.mime, dataUrl: `data:${r.mime};base64,${r.image.toString('base64')}` });
+}));
+
+router.post('/agent/charges/:reference/received', writeLimiter, requireAgent, ah(async (req, res) => {
+  if (req.agent.status !== 'approved') throw agentErr('Your agent account is not active. Contact the admin.', 403);
+  const c = await agentCharge(req);
+  if (!c.transferNotified) throw agentErr('The customer has not said they paid yet.', 409);
+  await markChargePaid(c, { type: 'agent', id: req.agent.id, name: req.agent.fullName });
+  res.json({ payment: agentPaymentView(c) });
+}));
+
+router.post('/agent/charges/:reference/not-received', writeLimiter, requireAgent, ah(async (req, res) => {
+  if (req.agent.status !== 'approved') throw agentErr('Your agent account is not active. Contact the admin.', 403);
+  const c = await agentCharge(req);
+  if (!c.transferNotified) throw agentErr('The customer has not said they paid yet.', 409);
+  const reason = String((req.body && req.body.reason) || '').trim().slice(0, 200) || 'Payment not received.';
+  await rejectCharge(c, reason, { type: 'agent', id: req.agent.id, name: req.agent.fullName });
+  res.json({ payment: agentPaymentView(c) });
+}));
+
+/* ---- Admin side ---- */
+router.get('/admin/agents', requireAdminAuth, ah(async (req, res) => {
+  const all = await store.agents.all();
+  const agents = await Promise.all(all.map(async (a) => {
+    const charges = await store.charges.forAgent(a.id, 5000);
+    return {
+      ...publicAgent(a),
+      balances: await agentBalances(a, charges),
+      waiting: charges.filter((c) => c.transferNotified && c.status === 'pending').length,
+    };
+  }));
+  res.json({ agents });
+}));
+
+/* approve | reject | suspend | reactivate */
+router.post('/admin/agents/:id/:action(approve|reject|suspend|reactivate)', writeLimiter, requireAdminAuth, ah(async (req, res) => {
+  const { action } = req.params;
+  const reason = String((req.body && req.body.reason) || '').trim().slice(0, 200);
+  let wasPending = false;
+  const agent = await store.agents.patch(req.params.id, (a) => {
+    wasPending = a.status === 'pending';
+    if (action === 'approve' || action === 'reactivate') {
+      a.status = 'approved';
+      a.approvedAt = a.approvedAt || Date.now();
+      a.approvedBy = req.adminEmail || 'admin';
+      /* Approving the application approves the accounts it came with. */
+      if (action === 'approve') (a.accounts || []).forEach((x) => { x.approved = true; });
+    } else {
+      a.status = action === 'reject' ? 'rejected' : 'suspended';
+      a.online = false;
+      a.statusReason = reason || null;
+    }
+  });
+  if (!agent) throw agentErr('Agent not found.', 404);
+  if (wasPending && (action === 'approve' || action === 'reject')) {
+    sendAgentDecision(agent.email, { fullName: agent.fullName, approved: action === 'approve', reason })
+      .catch((err) => console.warn('[agent-decision]', err.message));
+  }
+  res.json({ agent: publicAgent(agent) });
+}));
+
+router.post('/admin/agents/:id/accounts/:acc/:action(approve|remove)', writeLimiter, requireAdminAuth, ah(async (req, res) => {
+  const agent = await store.agents.patch(req.params.id, (a) => {
+    const acc = (a.accounts || []).find((x) => x.id === req.params.acc);
+    if (!acc) throw agentErr('Account not found.', 404);
+    if (req.params.action === 'approve') acc.approved = true;
+    else a.accounts = a.accounts.filter((x) => x.id !== acc.id);
+    if (!a.accounts.some((x) => x.approved && x.active !== false)) a.online = false;
+  });
+  if (!agent) throw agentErr('Agent not found.', 404);
+  res.json({ agent: publicAgent(agent) });
+}));
+
+/* The agent handed over money they collected. amount is in major units
+   (cedis / naira), as the admin types it. */
+router.post('/admin/agents/:id/settlements', writeLimiter, requireAdminAuth, ah(async (req, res) => {
+  const b = req.body || {};
+  const currency = String(b.currency || '').toUpperCase();
+  if (!['GHS', 'NGN'].includes(currency)) throw agentErr('Currency must be GHS or NGN.');
+  const amount = Math.round(Number(b.amount) * 100);
+  if (!Number.isFinite(amount) || amount <= 0) throw agentErr('Enter the amount the agent handed over.');
+  const entry = { id: genId('ast_'), currency, amount, note: String(b.note || '').trim().slice(0, 200),
+    by: req.adminEmail || 'admin', at: Date.now() };
+  const agent = await store.agents.patch(req.params.id, (a) => { a.settlements = [...(a.settlements || []), entry]; });
+  if (!agent) throw agentErr('Agent not found.', 404);
+  res.status(201).json({ agent: publicAgent(agent), balances: await agentBalances(agent) });
 }));
 
 module.exports = router;
