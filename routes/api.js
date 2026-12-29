@@ -1872,15 +1872,37 @@ router.post('/charges/:reference/direct/cancel', payLimiter, loadCharge, ah(asyn
   throw directErr('Please tap the button again.', 409);
 }));
 
+/* A receipt screenshot sent as a data URL. Only PNG, JPEG and WebP, and the
+   bytes must really be that kind of image (checked by their signature, not by
+   the label the browser put on them), so nothing else can be stored and later
+   shown to an admin. */
+const RECEIPT_MAX_BYTES = 3 * 1024 * 1024;
+function parseReceipt(v) {
+  const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
+  const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(typeof v === 'string' ? v : '');
+  if (!m) throw bad('The screenshot must be a PNG, JPG or WebP image.');
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > RECEIPT_MAX_BYTES) throw bad('The screenshot is too large (3 MB at most).');
+  const sig = {
+    png: buf.length > 8 && buf.readUInt32BE(0) === 0x89504e47,
+    jpeg: buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff,
+    webp: buf.length > 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP',
+  };
+  if (!sig[m[1]]) throw bad('That file is not a readable image. Upload a screenshot of your receipt.');
+  return { mime: 'image/' + m[1], buf };
+}
+
 /* Called by checkout when customer views static bank details — emails admin once per charge */
 router.post('/charges/:reference/notify-transfer', payLimiter, loadCharge, ah(async (req, res) => {
   const charge = req.charge;
-  const { payerName, senderName, transferReference } = req.body || {};
+  const { payerName, senderName, transferReference, screenshot } = req.body || {};
+  let receipt = null;
   /* A bank transfer is matched by hand against the bank statement, so the payer
      must say what will show there: the sender name on the transfer and the
-     transaction reference from their bank receipt. No screenshot is asked
-     for — these two are what the statement actually shows. The first
-     submission is kept, so a later call cannot rewrite what the admin checks. */
+     transaction reference from their bank receipt. Nigerian payers on the
+     Accrue-style screen also upload a screenshot of the receipt (the owner's
+     choice). The first submission is kept, so a later call cannot rewrite
+     what the admin checks. */
   if (charge.bankAccount) {
     const name = String(senderName || '').trim().slice(0, 100);
     const tref = String(transferReference || '').trim().slice(0, 64);
@@ -1891,6 +1913,20 @@ router.post('/charges/:reference/notify-transfer', payLimiter, loadCharge, ah(as
     if (!started && (!name || !tref)) {
       throw Object.assign(new Error('Enter the sender name and the transfer reference number.'), { status: 400 });
     }
+    /* Nigerian bank transfers still need the receipt's transaction reference
+       (the owner's choice): it is what the admin finds on the bank statement.
+       Only Ghana MoMo may skip it. */
+    if (started && !tref && !charge.transferNotified && charge.bankAccount.kind !== 'momo') {
+      throw Object.assign(new Error('Enter the transaction reference from your bank receipt.'), { status: 400 });
+    }
+    /* ...and a screenshot of that receipt. Optional anywhere else, but checked
+       and kept whenever one is sent. */
+    if (!charge.transferNotified) {
+      if (screenshot) receipt = parseReceipt(screenshot);
+      else if (started && charge.bankAccount.kind !== 'momo') {
+        throw Object.assign(new Error('Upload a screenshot of your bank receipt.'), { status: 400 });
+      }
+    }
     if (!charge.transferNotified) {
       if (name) charge.payerName = name;
       if (tref) charge.transferReference = tref;
@@ -1899,6 +1935,12 @@ router.post('/charges/:reference/notify-transfer', payLimiter, loadCharge, ah(as
     charge.payerName = String(payerName).trim();
   }
   if (charge.transferNotified) { await store.charges.update(charge); return res.json({ ok: true }); }
+  /* Saved before the charge is marked: if the charge write then loses a race,
+     the checkout resends the same screenshot, which simply replaces this. */
+  if (receipt) {
+    await store.receipts.save(charge.reference, receipt.mime, receipt.buf);
+    charge.hasReceipt = true;
+  }
   charge.transferNotified = true;
   /* A concurrent write (the checkout's status poll) would otherwise drop the
      sender details silently; failing lets the checkout resubmit them. */
@@ -1917,9 +1959,20 @@ router.post('/charges/:reference/notify-transfer', payLimiter, loadCharge, ah(as
       transferReference: charge.transferReference || null,
       payerNumber: charge.payerNumber || null,
       bankAccount: charge.bankAccount || null,
+      receipt,
     }).catch(err => console.warn('[transfer-alert]', err.message));
   }
   res.json({ ok: true });
+}));
+
+/* The payer's receipt screenshot, for the admin's Confirmations card. Sent as
+   a data URL in JSON because admin calls carry a Bearer token, which an
+   <img src> cannot send. */
+router.get('/admin/charges/:reference/receipt', requireAdminAuth, ah(async (req, res) => {
+  const r = await store.receipts.get(req.params.reference);
+  if (!r) throw Object.assign(new Error('No screenshot was uploaded for this payment.'), { status: 404 });
+  res.set('Cache-Control', 'no-store');
+  res.json({ mime: r.mime, createdAt: r.createdAt, dataUrl: `data:${r.mime};base64,${r.image.toString('base64')}` });
 }));
 
 /* What the app sees as the caller's address, and the proxy chain behind it.

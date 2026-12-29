@@ -67,6 +67,9 @@ app.use((req, res, next) => {
    rawBody is retained for any webhook route that needs the unparsed payload. */
 const keepRaw = (req, _res, buf) => { req.rawBody = buf; };
 app.use('/api/kyc', express.json({ limit: '20mb', verify: keepRaw }));
+/* "I've sent the payment" can carry a receipt screenshot. The checkout shrinks
+   it to a JPEG first (typically well under 1 MB); the route caps the image at 3 MB. */
+app.use('/api/charges/:reference/notify-transfer', express.json({ limit: '5mb', verify: keepRaw }));
 app.use(express.json({ limit: '256kb', verify: keepRaw }));
 app.use(express.urlencoded({ extended: true, limit: '256kb' }));
 
